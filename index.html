@@ -3,13 +3,35 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neon Cyber-Catcher</title>
+    <title>Cyber-Catcher / Deep Sea Hunter</title>
     <style>
+        :root {
+            --bg-main: #050510;
+            --bg-panel: #0a0a1a;
+            --accent-primary: #00f3ff;
+            --accent-secondary: #ff007f;
+            --text-main: #00f3ff;
+            --text-muted: #9aa5b1;
+            --border-glow: rgba(0, 243, 255, 0.35);
+            --panel-glow: rgba(255, 0, 127, 0.25);
+        }
+
+        body.theme-sea {
+            --bg-main: #041724;
+            --bg-panel: #07273b;
+            --accent-primary: #ffd166;
+            --accent-secondary: #ff595e;
+            --text-main: #72efdd;
+            --text-muted: #b8d8e3;
+            --border-glow: rgba(255, 209, 102, 0.4);
+            --panel-glow: rgba(114, 239, 221, 0.22);
+        }
+
         body {
             margin: 0;
             padding: 0;
-            background-color: #050510;
-            color: #00f3ff;
+            background-color: var(--bg-main);
+            color: var(--text-main);
             font-family: 'Courier New', Courier, monospace;
             display: flex;
             align-items: center;
@@ -17,35 +39,59 @@
             height: 100vh;
             overflow: hidden;
             user-select: none;
+            transition: background-color 0.25s ease, color 0.25s ease;
         }
+
         #main-container {
             display: flex;
             gap: 24px;
             align-items: flex-start;
         }
+
         #game-area {
             position: relative;
             display: flex;
             flex-direction: column;
         }
+
         #ui {
             display: flex;
             justify-content: space-between;
+            align-items: center;
+            gap: 12px;
             width: 600px;
             margin-bottom: 10px;
-            font-size: 18px;
+            font-size: 16px;
             font-weight: bold;
-            text-shadow: 0 0 10px #00f3ff;
+            text-shadow: 0 0 10px var(--border-glow);
         }
+
+        #themeToggle {
+            margin-top: 0;
+            padding: 6px 12px;
+            font-size: 13px;
+            color: var(--accent-primary);
+            border: 1.5px solid var(--accent-primary);
+            box-shadow: 0 0 10px var(--border-glow);
+            background: var(--bg-panel);
+        }
+
+        #themeToggle:hover {
+            background: var(--accent-primary);
+            color: var(--bg-main);
+            box-shadow: 0 0 18px var(--accent-primary);
+        }
+
         canvas {
-            background-color: #0a0a1a;
-            border: 2px solid #00f3ff;
-            box-shadow: 0 0 25px rgba(0, 243, 255, 0.3);
-            cursor: crosshair; /* Keeps cursor clearly visible */
+            background-color: var(--bg-panel);
+            border: 2px solid var(--accent-primary);
+            box-shadow: 0 0 25px var(--border-glow);
+            cursor: crosshair;
         }
+
         #overlay {
             position: absolute;
-            top: 32px;
+            top: 42px;
             left: 0;
             display: flex;
             flex-direction: column;
@@ -56,83 +102,99 @@
             height: 504px;
             z-index: 10;
         }
+
+        body.theme-sea #overlay {
+            background: rgba(4, 23, 36, 0.92);
+        }
+
         input[type="text"] {
             margin-top: 15px;
             padding: 10px 14px;
             font-size: 16px;
             font-family: inherit;
             text-align: center;
-            background: #0a0a1a;
-            color: #00f3ff;
-            border: 2px solid #00f3ff;
+            background: var(--bg-panel);
+            color: var(--accent-primary);
+            border: 2px solid var(--accent-primary);
             outline: none;
-            box-shadow: 0 0 10px rgba(0, 243, 255, 0.3);
+            box-shadow: 0 0 10px var(--border-glow);
             width: 220px;
         }
+
         input[type="text"]::placeholder {
-            color: rgba(0, 243, 255, 0.45);
+            color: var(--text-muted);
+            opacity: 0.7;
         }
+
         button {
             padding: 12px 30px;
             font-size: 18px;
             font-family: inherit;
             background: transparent;
-            color: #ff007f;
-            border: 2px solid #ff007f;
+            color: var(--accent-secondary);
+            border: 2px solid var(--accent-secondary);
             cursor: pointer;
-            box-shadow: 0 0 15px rgba(255, 0, 127, 0.4);
+            box-shadow: 0 0 15px var(--panel-glow);
             transition: all 0.2s;
             margin-top: 18px;
         }
+
         button:hover {
-            background: #ff007f;
-            color: #fff;
-            box-shadow: 0 0 25px #ff007f;
+            background: var(--accent-secondary);
+            color: #ffffff;
+            box-shadow: 0 0 25px var(--accent-secondary);
         }
+
         #scoreboard {
             width: 230px;
             height: 504px;
-            margin-top: 32px;
-            background-color: #0a0a1a;
-            border: 2px solid #ff007f;
-            box-shadow: 0 0 20px rgba(255, 0, 127, 0.25);
+            margin-top: 42px;
+            background-color: var(--bg-panel);
+            border: 2px solid var(--accent-secondary);
+            box-shadow: 0 0 20px var(--panel-glow);
             padding: 16px;
             box-sizing: border-box;
             display: flex;
             flex-direction: column;
         }
+
         #scoreboard h2 {
             margin: 0 0 16px 0;
             font-size: 18px;
             text-align: center;
-            color: #ff007f;
-            text-shadow: 0 0 10px #ff007f;
-            border-bottom: 1px solid rgba(255, 0, 127, 0.4);
+            color: var(--accent-secondary);
+            text-shadow: 0 0 10px var(--panel-glow);
+            border-bottom: 1px solid var(--border-glow);
             padding-bottom: 8px;
         }
+
         #score-list {
             list-style: none;
             padding: 0;
             margin: 0;
             font-size: 15px;
         }
+
         #score-list li {
             display: flex;
             justify-content: space-between;
             padding: 10px 6px;
-            border-bottom: 1px dashed rgba(0, 243, 255, 0.25);
+            border-bottom: 1px dashed var(--border-glow);
         }
+
         #score-list li .rank-name {
-            color: #00f3ff;
+            color: var(--accent-primary);
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
             max-width: 135px;
         }
+
         #score-list li .pts {
             color: #ffffff;
             font-weight: bold;
         }
+
         .hidden { display: none !important; }
     </style>
 </head>
@@ -144,14 +206,17 @@
                 <span>PLAYER: <span id="active-player">GUEST</span></span>
                 <span>SCORE: <span id="score">0</span></span>
                 <span>LIVES: <span id="lives">3</span></span>
+                <button id="themeToggle" type="button" aria-label="Toggle visual theme">THEME: NEON</button>
             </div>
 
             <canvas id="gameCanvas" width="600" height="500"></canvas>
 
             <div id="overlay">
-                <h1 style="color: #ff007f; text-shadow: 0 0 15px #ff007f; margin: 0;">NEON CATCHER</h1>
-                <p style="color: #aaa; margin-top: 10px;">Catch <span style="color:#00f3ff;">CYAN</span> orbs. Dodge <span style="color:#ff007f;">RED</span> mines.</p>
-                <p style="color: #aaa; font-size: 14px; margin-bottom: 5px;">Move with Mouse or Arrow Keys</p>
+                <h1 id="overlayTitle" style="margin: 0;">NEON CATCHER</h1>
+                <p id="overlayDesc" style="color: var(--text-muted); margin-top: 10px;">
+                    Catch <span style="color:#00f3ff;">CYAN</span> orbs. Dodge <span style="color:#ff007f;">RED</span> mines.
+                </p>
+                <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 5px;">Move with Mouse or Arrow Keys</p>
                 <input type="text" id="playerName" placeholder="Enter your name" maxlength="12" />
                 <button id="startBtn">START GAME</button>
             </div>

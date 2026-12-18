@@ -6,21 +6,87 @@ const activePlayerEl = document.getElementById('active-player');
 const playerNameInput = document.getElementById('playerName');
 const scoreListEl = document.getElementById('score-list');
 const overlay = document.getElementById('overlay');
+const overlayTitle = document.getElementById('overlayTitle');
+const overlayDesc = document.getElementById('overlayDesc');
 const startBtn = document.getElementById('startBtn');
+const themeToggleBtn = document.getElementById('themeToggle');
+
+const THEMES = {
+    neon: {
+        label: 'NEON',
+        title: 'NEON CATCHER',
+        desc: 'Catch <span style="color:#00f3ff;">CYAN</span> orbs. Dodge <span style="color:#ff007f;">RED</span> mines.',
+        trail: 'rgba(10, 10, 26, 0.35)',
+        clear: '#0a0a1a',
+        playerGlow: '#00f3ff',
+        playerFill: '#00f3ff',
+        playerCore: '#ffffff',
+        orbColor: '#00f3ff',
+        mineColor: '#ff007f',
+        titleColor: '#ff007f',
+        gridColor: 'rgba(0, 243, 255, 0.06)'
+    },
+    sea: {
+        label: 'DEEP SEA',
+        title: 'DEEP SEA HUNTER',
+        desc: 'Collect <span style="color:#ffd166;">GOLD</span> treasure. Dodge <span style="color:#ff595e;">SEA MINES</span>.',
+        trail: 'rgba(7, 39, 59, 0.35)',
+        clear: '#07273b',
+        playerGlow: '#ffd166',
+        playerFill: '#c9972c',
+        playerCore: '#fff3b0',
+        orbColor: '#ffd166',
+        mineColor: '#ff595e',
+        titleColor: '#ffd166',
+        gridColor: 'rgba(114, 239, 221, 0.08)'
+    }
+};
+
+let currentThemeKey = localStorage.getItem('catcherTheme') || 'neon';
+if (!THEMES[currentThemeKey]) currentThemeKey = 'neon';
 
 let score = 0;
 let lives = 3;
 let playerName = 'GUEST';
 let gameRunning = false;
 let animationId;
+let isGameOver = false;
 
 const player = { x: 255, y: 455, width: 90, height: 16, speed: 8 };
 let items = [];
 let particles = [];
 let keys = {};
 
-// Load leaderboard from localStorage
 let highScores = JSON.parse(localStorage.getItem('neonCatcherScores')) || [];
+
+function applyTheme(themeKey) {
+    currentThemeKey = THEMES[themeKey] ? themeKey : 'neon';
+    localStorage.setItem('catcherTheme', currentThemeKey);
+    const theme = THEMES[currentThemeKey];
+
+    document.body.classList.toggle('theme-sea', currentThemeKey === 'sea');
+    themeToggleBtn.textContent = `THEME: ${theme.label}`;
+    overlayDesc.innerHTML = theme.desc;
+    overlayTitle.style.color = theme.titleColor;
+    overlayTitle.style.textShadow = `0 0 15px ${theme.titleColor}`;
+
+    if (!isGameOver) {
+        overlayTitle.textContent = theme.title;
+    }
+
+    // Recolor existing items and particles immediately
+    items.forEach(item => {
+        item.color = item.type === 'orb' ? theme.orbColor : theme.mineColor;
+    });
+    particles.forEach(p => {
+        p.color = p.type === 'orb' ? theme.orbColor : theme.mineColor;
+    });
+}
+
+themeToggleBtn.addEventListener('click', () => {
+    const nextTheme = currentThemeKey === 'neon' ? 'sea' : 'neon';
+    applyTheme(nextTheme);
+});
 
 function renderScoreboard() {
     scoreListEl.innerHTML = '';
@@ -39,12 +105,11 @@ function saveScore(name, finalScore) {
     if (finalScore <= 0) return;
     highScores.push({ name, score: finalScore });
     highScores.sort((a, b) => b.score - a.score);
-    highScores = highScores.slice(0, 10); // Keep top 10
+    highScores = highScores.slice(0, 10);
     localStorage.setItem('neonCatcherScores', JSON.stringify(highScores));
     renderScoreboard();
 }
 
-// Controls
 window.addEventListener('keydown', e => keys[e.key] = true);
 window.addEventListener('keyup', e => keys[e.key] = false);
 canvas.addEventListener('mousemove', e => {
@@ -58,53 +123,77 @@ function clampPlayer() {
     if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
 }
 
+function drawBackdrop() {
+    const theme = THEMES[currentThemeKey];
+    ctx.fillStyle = theme.trail;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = theme.gridColor;
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= canvas.width; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+    }
+    for (let y = 0; y <= canvas.height; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+    }
+}
+
 function drawPlayer() {
+    const theme = THEMES[currentThemeKey];
     ctx.save();
-    // Outer neon glow
     ctx.shadowBlur = 18;
-    ctx.shadowColor = '#00f3ff';
-    ctx.fillStyle = '#00f3ff';
+    ctx.shadowColor = theme.playerGlow;
+    ctx.fillStyle = theme.playerFill;
     ctx.fillRect(player.x, player.y, player.width, player.height);
 
-    // Bright white inner core for high visibility
     ctx.shadowBlur = 0;
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = theme.playerCore;
     ctx.fillRect(player.x + 6, player.y + 4, player.width - 12, player.height - 8);
 
-    // Small top pointer arrow so player center is unmistakable
     const centerX = player.x + player.width / 2;
     ctx.beginPath();
     ctx.moveTo(centerX, player.y - 8);
     ctx.lineTo(centerX - 6, player.y - 1);
     ctx.lineTo(centerX + 6, player.y - 1);
     ctx.closePath();
-    ctx.fillStyle = '#00f3ff';
+    ctx.fillStyle = theme.playerGlow;
     ctx.fill();
     ctx.restore();
 }
 
-function createParticles(x, y, color) {
+function createParticles(x, y, type) {
+    const theme = THEMES[currentThemeKey];
+    const color = type === 'orb' ? theme.orbColor : theme.mineColor;
     for (let i = 0; i < 12; i++) {
         particles.push({
             x, y,
             vx: (Math.random() - 0.5) * 6,
             vy: (Math.random() - 0.5) * 6,
             alpha: 1,
+            type,
             color
         });
     }
 }
 
 function spawnItem() {
+    const theme = THEMES[currentThemeKey];
     const isGood = Math.random() > 0.3;
     const speedBonus = Math.min(score * 0.05, 5);
+    const type = isGood ? 'orb' : 'mine';
     items.push({
         x: Math.random() * (canvas.width - 20) + 10,
         y: -15,
         radius: isGood ? 8 : 11,
         speed: (Math.random() * 2 + 2.5) + speedBonus,
-        type: isGood ? 'orb' : 'mine',
-        color: isGood ? '#00f3ff' : '#ff007f'
+        type,
+        color: isGood ? theme.orbColor : theme.mineColor
     });
 }
 
@@ -115,11 +204,7 @@ function update() {
     if (keys['ArrowRight'] || keys['d']) player.x += player.speed;
     clampPlayer();
 
-    // Clear canvas with trail effect
-    ctx.fillStyle = 'rgba(10, 10, 26, 0.35)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Draw highly visible player paddle
+    drawBackdrop();
     drawPlayer();
 
     if (Math.random() < 0.04) spawnItem();
@@ -142,14 +227,17 @@ function update() {
             item.x >= player.x &&
             item.x <= player.x + player.width
         ) {
-            createParticles(item.x, item.y, item.color);
+            createParticles(item.x, item.y, item.type);
             if (item.type === 'orb') {
                 score += 10;
                 scoreEl.textContent = score;
             } else {
                 lives--;
                 livesEl.textContent = lives;
-                if (lives <= 0) endGame();
+                if (lives <= 0) {
+                    endGame();
+                    return;
+                }
             }
             items.splice(i, 1);
             continue;
@@ -185,6 +273,7 @@ function startGame() {
 
     score = 0;
     lives = 3;
+    isGameOver = false;
     items = [];
     particles = [];
     scoreEl.textContent = score;
@@ -197,14 +286,15 @@ function startGame() {
 
 function endGame() {
     gameRunning = false;
+    isGameOver = true;
     cancelAnimationFrame(animationId);
     saveScore(playerName, score);
     overlay.classList.remove('hidden');
-    overlay.querySelector('h1').textContent = `GAME OVER | SCORE: ${score}`;
+    overlayTitle.textContent = `GAME OVER | SCORE: ${score}`;
     startBtn.textContent = 'PLAY AGAIN';
 }
 
 startBtn.addEventListener('click', startGame);
 
-// Render initial leaderboard on load
+applyTheme(currentThemeKey);
 renderScoreboard();
