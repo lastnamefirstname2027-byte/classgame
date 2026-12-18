@@ -83,14 +83,14 @@ function hit(){
 
 // ---------- update ----------
 function update(rd){
-  const dt=rd*(S.slow>0?.5:1),d=Math.min(1+S.t/30,3);
+  const dt=rd*(S.slow>0?.5:1),d=Math.min(1+S.score/500,4); // difficulty rises with score
   S.t+=dt;S.score+=dt*3;
   S.comboT-=rd;if(S.comboT<=0)S.combo=0;
   S.inv-=rd;S.magnet-=rd;S.slow-=rd;S.shake=Math.max(0,S.shake-rd*30);
 
   const sp=520*rd;
-  if(keys.ArrowLeft||keys.a)ship.tx-=sp;if(keys.ArrowRight||keys.d)ship.tx+=sp;
-  if(keys.ArrowUp||keys.w)ship.ty-=sp;if(keys.ArrowDown||keys.s)ship.ty+=sp;
+  if(keys.ArrowLeft)ship.tx-=sp;if(keys.ArrowRight)ship.tx+=sp;
+  if(keys.ArrowUp)ship.ty-=sp;if(keys.ArrowDown)ship.ty+=sp;
 
   for(const b of bh){
     const dx=b.x-ship.x,dy=b.y-ship.y,dd=Math.hypot(dx,dy);
@@ -104,7 +104,7 @@ function update(rd){
   if((S.tH-=dt)<=0){spawnHazard(d);S.tH=R(.6,1.1)/d}
   if((S.tS-=dt)<=0){spawnStars();S.tS=R(1.4,2.4)}
   if((S.tP-=dt)<=0){spawnPU();S.tP=R(12,18)}
-  if(S.t>20&&(S.tB-=dt)<=0){spawnBH();S.tB=R(14,22)}
+  if(S.score>=300&&(S.tB-=dt)<=0){spawnBH();S.tB=R(14,22)/Math.min(d,2.5)}
 
   for(let i=bh.length-1;i>=0;i--){
     const b=bh[i];b.y+=55*dt;b.a+=dt*2;
@@ -141,8 +141,8 @@ function update(rd){
     }else if(p.y>H+30)pu.splice(i,1);
   }
 
-  const lv=1+Math.floor(S.t/25);
-  if(lv>S.level){S.level=lv;S.score+=100;say(W/2,H/3,'Sector '+lv,'#ff8a3d',1);sfx(300,.5,'sawtooth',.06,600)}
+  const lv=1+Math.floor(S.score/400);
+  if(lv>S.level){S.level=lv;say(W/2,H/3,'Sector '+lv,'#ff8a3d',1);sfx(300,.5,'sawtooth',.06,600)}
 
   if(pt.length<500)pt.push({x:ship.x+R(-3,3),y:ship.y+16,vx:R(-25,25),vy:R(140,240),l:.3,m:.3,c:Math.random()<.5?'#ffb347':'#ff6b35',s:R(2,4)});
   for(let i=pt.length-1;i>=0;i--){const p=pt[i];p.x+=p.vx*rd;p.y+=p.vy*rd;if((p.l-=rd)<=0)pt.splice(i,1)}
@@ -217,7 +217,7 @@ function render(){
   for(const p of pop){g.globalAlpha=Math.max(0,p.l);g.fillStyle=p.c;g.font=(p.big?'bold 34px':'bold 15px')+' "Trebuchet MS",sans-serif';g.fillText(p.t,p.x,p.y)}
   g.globalAlpha=1;g.restore();
   if(S.slow>0){g.fillStyle='rgba(120,170,255,.09)';g.fillRect(0,0,W,H)}
-  if(paused){g.fillStyle='rgba(7,6,20,.7)';g.fillRect(0,0,W,H);g.fillStyle='#eceaff';g.font='bold 40px "Trebuchet MS",sans-serif';g.textAlign='center';g.fillText('Paused',W/2,H/2-10);g.font='16px sans-serif';g.fillStyle='#8d89b8';g.fillText('Press P or click to resume',W/2,H/2+28)}
+  if(paused){g.fillStyle='rgba(7,6,20,.7)';g.fillRect(0,0,W,H);g.fillStyle='#eceaff';g.font='bold 40px "Trebuchet MS",sans-serif';g.textAlign='center';g.fillText('Paused',W/2,H/2-10);g.font='16px sans-serif';g.fillStyle='#8d89b8';g.fillText('Press P to resume',W/2,H/2+28)}
 }
 
 // ---------- HUD & scoreboard ----------
@@ -283,9 +283,6 @@ E.chg.addEventListener('click',async()=>{
   editing=false;E.chg.textContent='Change name';applyState(r);E.pn.blur();E.od.textContent='Name updated.';
 });
 E.snd.addEventListener('click',()=>{muted=!muted;sv('stardriftMute',muted?'1':'0');syncSound()});
-function aim(e){const r=cv.getBoundingClientRect();ship.tx=(e.clientX-r.left)*W/r.width;ship.ty=(e.clientY-r.top)*H/r.height-(e.pointerType==='touch'?60:0)}
-cv.addEventListener('pointermove',aim);
-cv.addEventListener('pointerdown',e=>{aim(e);if(paused)paused=false});
 window.addEventListener('keydown',e=>{
   if(document.activeElement===E.pn){
     if(e.key==='Enter'){editing?E.chg.click():startGame()}
