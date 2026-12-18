@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Cyber-Catcher</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #050510;
+            color: #00f3ff;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+        #ui {
+            display: flex;
+            justify-content: space-between;
+            width: 600px;
+            margin-bottom: 10px;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 0 0 10px #00f3ff;
+        }
+        canvas {
+            background-color: #0a0a1a;
+            border: 2px solid #00f3ff;
+            box-shadow: 0 0 25px rgba(0, 243, 255, 0.3);
+            cursor: none;
+        }
+        #overlay {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(5, 5, 16, 0.85);
+            width: 604px;
+            height: 504px;
+            top: 50%;
+            transform: translateY(-46%);
+        }
+        button {
+            padding: 12px 30px;
+            font-size: 18px;
+            font-family: inherit;
+            background: transparent;
+            color: #ff007f;
+            border: 2px solid #ff007f;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(255, 0, 127, 0.4);
+            transition: all 0.2s;
+            margin-top: 20px;
+        }
+        button:hover {
+            background: #ff007f;
+            color: #fff;
+            box-shadow: 0 0 25px #ff007f;
+        }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <span>SCORE: <span id="score">0</span></span>
+        <span>LIVES: <span id="lives">3</span></span>
+    </div>
+
+    <canvas id="gameCanvas" width="600" height="500"></canvas>
+
+    <div id="overlay">
+        <h1 style="color: #ff007f; text-shadow: 0 0 15px #ff007f; margin: 0;">NEON CATCHER</h1>
+        <p style="color: #aaa; margin-top: 10px;">Catch <span style="color:#00f3ff;">CYAN</span> orbs. Dodge <span style="color:#ff007f;">RED</span> mines.</p>
+        <p style="color: #aaa; font-size: 14px;">Move with Mouse or Arrow Keys</p>
+        <button id="startBtn">START GAME</button>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
