@@ -40,7 +40,13 @@ aside h2{margin:0 0 10px;font-size:17px}
 #sl li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 #sl li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sl li span:last-child{color:var(--star);font-weight:700}
+#sl .me span:first-child{color:var(--teal);font-weight:700}
 #sl .empty{color:var(--mute);justify-content:center;border:0}
+.live{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--teal)}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.live.off{color:var(--hot)}
+#live2{margin-top:14px}
+aside .live{margin-bottom:12px}
 #snd{margin-top:14px;width:100%;padding:8px;font:inherit;font-size:13px;color:var(--mute);background:transparent;border:1px solid var(--line);border-radius:10px;cursor:pointer}
 #snd:hover{color:var(--ink);border-color:var(--mute)}
 @media(max-width:860px){aside{display:none}}
@@ -59,15 +65,17 @@ aside h2{margin:0 0 10px;font-size:17px}
     <div id="fx"></div>
     <div id="ov">
       <h1 id="ot">Stardrift</h1>
+      <span class="live" id="live2">Connecting</span>
       <p id="od">Grab stars to build your streak. Dodge comets and rocks. Stay out of black holes.</p>
       <div id="os"></div>
       <input id="pn" type="text" maxlength="12" placeholder="Pilot name" autocomplete="off">
       <button id="go" type="button">Launch</button>
-      <p id="hint">Move with mouse, touch, or arrow keys / WASD<br>P pauses, M mutes</p>
+      <p id="hint">Move with mouse, touch, or arrow keys / WASD<br>P pauses, M mutes<br>One pilot name per PC, only your best score counts</p>
     </div>
   </div>
   <aside>
     <h2>Top pilots</h2>
+    <span class="live" id="live">Connecting</span>
     <ul id="sl"></ul>
     <button id="snd" type="button">Sound on</button>
   </aside>

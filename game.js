@@ -2,9 +2,28 @@ const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),W=cv.width
 const R=(a,b)=>a+Math.random()*(b-a),C=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ld=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
 const sv=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-let scores=[];try{scores=JSON.parse(ld('stardriftScores','[]'));if(!Array.isArray(scores))scores=[]}catch(e){scores=[]}
-let best=+ld('stardriftBest',0)||0,muted=ld('stardriftMute','0')==='1';
-const E={sc:$('sc'),bs:$('bs'),mu:$('mu'),bar:$('bar'),hp:$('hp'),fx:$('fx'),ov:$('ov'),ot:$('ot'),od:$('od'),os:$('os'),pn:$('pn'),go:$('go'),sl:$('sl'),snd:$('snd')};
+let scores=[],me=null,best=0,muted=ld('stardriftMute','0')==='1',starting=false;
+const cid=(()=>{let v=ld('stardriftCid','');if(!v){v=Math.random().toString(36).slice(2)+Date.now().toString(36);sv('stardriftCid',v)}return v})();
+async function api(path,body){
+  try{
+    const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,cid})}:{headers:{'X-Cid':cid}});
+    return await r.json();
+  }catch(e){return null}
+}
+function setLive(n){
+  const t=n===null?'Server offline':n+' online';
+  E.live.textContent=E.live2.textContent=t;
+  E.live.className=E.live2.className=n===null?'live off':'live';
+}
+function applyState(s){
+  if(!s){setLive(null);return}
+  if(s.error)return;
+  setLive(s.online);
+  scores=s.scores||[];me=s.me||null;
+  if(me){name=me.name;best=me.best;E.pn.value=me.name;E.pn.readOnly=true;E.pn.title='One name per PC';E.hint.textContent='Your pilot name is locked to this PC'}
+  renderScores();
+}
+const E={sc:$('sc'),bs:$('bs'),mu:$('mu'),bar:$('bar'),hp:$('hp'),fx:$('fx'),ov:$('ov'),ot:$('ot'),od:$('od'),os:$('os'),pn:$('pn'),hint:$('hint'),live:$('live'),live2:$('live2'),go:$('go'),sl:$('sl'),snd:$('snd')};
 const PU={s:{c:'#3df5c8',l:'S',n:'Shield'},m:{c:'#ff4dd2',l:'M',n:'Magnet'},w:{c:'#7fb2ff',l:'T',n:'Slow time'}};
 
 // ---------- sound ----------
@@ -216,14 +235,23 @@ function renderScores(){
   if(!scores.length){const li=document.createElement('li');li.className='empty';li.textContent='No flights yet';E.sl.appendChild(li);return}
   scores.forEach((e,i)=>{
     const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');
+    if(e.me)li.className='me';
     a.textContent=`${i+1}. ${e.n}`;b.textContent=String(e.s);li.append(a,b);E.sl.appendChild(li);
   });
 }
 function syncSound(){E.snd.textContent=muted?'Sound off':'Sound on'}
 
 // ---------- flow ----------
-function startGame(){
-  name=(E.pn.value.trim()||'GUEST').toUpperCase();
+async function startGame(){
+  if(starting)return;starting=true;
+  if(!me){
+    const nm=E.pn.value.trim();
+    if(!nm){E.od.textContent='Enter a pilot name to launch. It stays locked to this PC.';E.pn.focus();starting=false;return}
+    const r=await api('/api/register',{name:nm});
+    if(!r||r.error){E.od.textContent=r?r.error:'Cannot reach the game server. Is server.py running?';starting=false;return}
+    applyState(r);
+  }
+  starting=false;
   E.pn.blur();reset();over=false;paused=false;running=true;
   E.ov.style.display='none';document.body.classList.add('playing');
   sfx(260,.35,'sawtooth',.06,500);
@@ -231,8 +259,8 @@ function startGame(){
 function endGame(){
   running=false;over=true;document.body.classList.remove('playing');
   const sc=Math.floor(S.score),isBest=sc>best;
-  if(sc>0){scores.push({n:name,s:sc});scores.sort((a,b)=>b.s-a.s);scores=scores.slice(0,8);sv('stardriftScores',JSON.stringify(scores));renderScores()}
-  if(isBest){best=sc;sv('stardriftBest',String(best))}
+  if(sc>0)api('/api/score',{score:sc}).then(applyState);
+  if(isBest)best=sc;
   sfx(220,.8,'sawtooth',.12,-170);
   E.ot.textContent='Rocket lost';
   E.od.textContent=isBest&&sc>0?'New personal best. Beat it again?':'One more run and you will get further.';
@@ -267,4 +295,6 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 renderScores();syncSound();
+api('/api/state').then(applyState);
+setInterval(()=>api('/api/state').then(applyState),5000);
 requestAnimationFrame(loop);
