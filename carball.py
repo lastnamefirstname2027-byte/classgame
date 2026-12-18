@@ -431,6 +431,18 @@ def gsay(c, text):
         x.send({"t": "chat", "g": 1, "h": [entry]})
 
 
+def live():
+    with LOCK:
+        playing = lobby = 0
+        for r in ROOMS.values():
+            n = len(r.humans())
+            if r.phase == "lobby":
+                lobby += n
+            else:
+                playing += n
+        return {"playing": playing, "lobby": lobby, "online": len(CLIENTS)}
+
+
 def summary():
     with LOCK:
         return {"waiting": [{"id": r.id, "mode": r.n, "have": len(r.players), "need": 2 * r.n,

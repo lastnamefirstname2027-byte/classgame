@@ -4,8 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Car Soccer</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch(e){}</script>
 <style>
 :root{--bg:#070614;--panel:#0f0d24;--line:#2a2750;--ink:#eceaff;--mute:#8d89b8;--or:#ff8a3d;--bl:#3d8bff;--teal:#3df5c8}
+:root[data-theme=dusk]{--bg:#17163c;--panel:#222050;--line:#3b3870;--ink:#f3f1ff;--mute:#aaa6d8}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:14px;padding:8px;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;user-select:none}
 [hidden]{display:none!important}

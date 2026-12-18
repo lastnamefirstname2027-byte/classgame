@@ -97,6 +97,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         route = self.path.split("?")[0]
         if route == "/ws":
             return carball.serve(self)
+        if route == "/api/live":   # read-only: the home page must not count as a player
+            with LOCK:
+                now = time.time()
+                sd = sum(1 for t in SEEN.values() if now - t <= ONLINE_WINDOW)
+            return self.reply({"stardrift": {"playing": sd}, "carball": carball.live()})
         if route == "/api/lobbies":
             return self.reply(carball.summary())
         if route == "/api/state":
