@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Change the title below (and the <h1>) to name your homepage -->
+<title>Lab Arcade</title>
+<style>
+:root{--bg:#070614;--panel:#0f0d24;--line:#2a2750;--ink:#eceaff;--mute:#8d89b8;--flame:#ff8a3d;--teal:#3df5c8;--blue:#3d8bff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
+main{width:min(94vw,860px);padding:24px 0;text-align:center}
+h1{margin:0;font-size:clamp(36px,7vw,56px);letter-spacing:-.03em}
+.sub{margin:8px 0 32px;color:var(--mute)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.card{display:block;padding:28px 24px;text-align:left;text-decoration:none;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:18px;transition:transform .15s,border-color .15s,box-shadow .15s}
+.card:hover,.card:focus-visible{transform:translateY(-4px);outline:none}
+.card.a:hover,.card.a:focus-visible{border-color:var(--flame);box-shadow:0 0 40px rgba(255,138,61,.15)}
+.card.b:hover,.card.b:focus-visible{border-color:var(--blue);box-shadow:0 0 40px rgba(61,139,255,.15)}
+.ico{font-size:44px;line-height:1}
+.card h2{margin:14px 0 6px;font-size:26px}
+.card.a h2{color:var(--flame)}.card.b h2{color:var(--blue)}
+.card p{margin:0;color:var(--mute);line-height:1.5}
+.tag{display:inline-block;margin-top:16px;font-size:13px;font-weight:700;color:var(--teal)}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Lab Arcade</h1>
+  <p class="sub">Pick a game</p>
+  <div class="cards">
+    <a class="card a" href="/stardrift">
+      <div class="ico">&#9733;</div>
+      <h2>Stardrift</h2>
+      <p>Solo space arcade. Grab stars, dodge rocks, climb the lab leaderboard.</p>
+      <span class="tag">1 player</span>
+    </a>
+    <a class="card b" href="/carball">
+      <div class="ico">&#9917;</div>
+      <h2>Car Soccer</h2>
+      <p>Drive a car, smash the ball into the other team's goal. 1v1, 2v2 or 4v4 with a lobby.</p>
+      <span class="tag" id="st">Multiplayer</span>
+    </a>
+  </div>
+</main>
+<script>
+async function poll(){
+  try{
+    const d=await (await fetch('/api/lobbies')).json();
+    const w=d.waiting.reduce((s,r)=>s+r.have,0);
+    document.getElementById('st').textContent=
+      (w?w+' waiting in lobby':'Multiplayer')+(d.playing?' \u00b7 '+d.playing+' match'+(d.playing>1?'es':'')+' live':'');
+  }catch(e){}
+}
+poll();setInterval(poll,3000);
+</script>
+</body>
+</html>

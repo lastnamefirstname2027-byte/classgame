@@ -8,6 +8,8 @@ import threading
 import time
 import webbrowser
 
+import carball
+
 HOST = "0.0.0.0"  # listen on every network interface
 PORT = int(os.environ.get("PORT", 8000))
 DATA_FILE = os.environ.get("DATA_FILE", "scores.json")
@@ -89,10 +91,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    ROUTES = {"/": "/hub.html", "/stardrift": "/index.html", "/carball": "/carball.html"}
+
     def do_GET(self):
-        if self.path.split("?")[0] == "/api/state":
+        route = self.path.split("?")[0]
+        if route == "/ws":
+            return carball.serve(self)
+        if route == "/api/lobbies":
+            return self.reply(carball.summary())
+        if route == "/api/state":
             with LOCK:
                 return self.reply(state(self.pc_id(self.headers.get("X-Cid", ""))))
+        if route in self.ROUTES:
+            self.path = self.ROUTES[route]
+        elif not route.endswith((".html", ".js", ".ico")):  # never serve server.py / scores.json
+            return self.send_error(404)
         super().do_GET()
 
     def do_POST(self):

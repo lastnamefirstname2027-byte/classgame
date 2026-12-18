@@ -1,0 +1,455 @@
+"""Car Soccer: WebSocket lobby + server-side physics. Standard library only."""
+import base64
+import hashlib
+import json
+import math
+import re
+import struct
+import threading
+import time
+
+GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+W, H, CY = 1200, 700, 350      # pitch size and vertical centre
+GH = 240                       # goal mouth height
+BR, CR = 22, 28                # ball / car radius
+TICK = 1 / 30
+MATCH_SECS, COUNTDOWN, GOAL_PAUSE, OVER_SECS = 180, 5, 2.5, 8
+MODES = (1, 2, 4)              # players per team (1v1, 2v2, 4v4)
+
+LOCK = threading.RLock()
+ROOMS = {}
+_rid = [0]
+
+
+def clean(v):
+    return re.sub(r"[^\w \-]", "", str(v)).strip().upper()[:12]
+
+
+class Client:
+    def __init__(self, handler):
+        self.h = handler
+        self.name = "PILOT"
+        self.room = None
+        self.p = None
+        self.lock = threading.Lock()
+
+    def raw(self, head, data=b""):
+        try:
+            with self.lock:
+                self.h.wfile.write(head + data)
+                self.h.wfile.flush()
+        except OSError:
+            pass
+
+    def send(self, obj):
+        data = json.dumps(obj, separators=(",", ":")).encode()
+        n = len(data)
+        if n < 126:
+            head = bytes([0x81, n])
+        elif n < 65536:
+            head = bytes([0x81, 126]) + struct.pack(">H", n)
+        else:
+            head = bytes([0x81, 127]) + struct.pack(">Q", n)
+        self.raw(head, data)
+
+
+class Room:
+    def __init__(self, n):
+        _rid[0] += 1
+        self.id, self.n = _rid[0], n
+        self.players, self.pid = [], 0
+        self.phase = "lobby"          # lobby -> countdown -> play -> over -> lobby
+        self.reset_match()
+
+    # ---------- lobby ----------
+    def reset_match(self):
+        self.score = [0, 0]
+        self.time = MATCH_SECS
+        self.ot = False
+        self.freeze = 0.0
+        self.cd = 0.0
+        self.win = -1
+        self.ball = {"x": W / 2, "y": CY, "vx": 0.0, "vy": 0.0}
+
+    def humans(self):
+        return [p for p in self.players if not p["bot"]]
+
+    def count(self, t):
+        return sum(1 for p in self.players if p["team"] == t)
+
+    def new_player(self, team, name, c=None):
+        self.pid += 1
+        p = {"id": self.pid, "name": name, "team": team, "bot": c is None, "c": c,
+             "x": 0.0, "y": 0.0, "a": 0.0, "vx": 0.0, "vy": 0.0, "boost": 100.0, "inp": (0, 0, 0)}
+        self.players.append(p)
+        return p
+
+    def add(self, c):
+        team = 0 if self.count(0) <= self.count(1) else 1
+        c.room, c.p = self, self.new_player(team, c.name, c)
+        self.lobby_changed()
+
+    def lobby_changed(self):
+        if self.phase != "lobby":
+            return
+        if len(self.players) == 2 * self.n:
+            self.start_countdown()      # lobby is full -> match starts
+        else:
+            self.send_lobby()
+
+    def send_lobby(self):
+        hum = self.humans()
+        host = hum[0]["id"] if hum else 0
+        ps = [[p["id"], p["name"], p["team"], p["bot"]] for p in self.players]
+        for p in hum:
+            p["c"].send({"t": "lobby", "mode": self.n, "need": 2 * self.n,
+                         "you": p["id"], "host": host, "ps": ps})
+
+    def switch(self, c, team):
+        if self.phase == "lobby" and team in (0, 1) and c.p["team"] != team and self.count(team) < self.n:
+            c.p["team"] = team
+            self.send_lobby()
+
+    def fill_bots(self):
+        if self.phase != "lobby":
+            return
+        for t in (0, 1):
+            while self.count(t) < self.n:
+                self.new_player(t, "BOT")
+        self.start_countdown()
+
+    def remove(self, c):
+        p = c.p
+        if self.phase in ("lobby", "countdown"):
+            self.players.remove(p)
+            if self.phase == "countdown":       # someone left before kickoff: back to waiting
+                self.players = [q for q in self.players if not q["bot"]]
+                self.phase = "lobby"
+        else:                                    # mid-match: a bot takes over the car
+            p["bot"], p["c"], p["name"] = True, None, "BOT"
+        if not self.humans():
+            ROOMS.pop(self.id, None)
+        elif self.phase == "lobby":
+            self.send_lobby()
+
+    # ---------- match flow ----------
+    def start_countdown(self):
+        self.reset_match()
+        for p in self.players:
+            p["boost"] = 100.0
+        self.kickoff()
+        self.phase, self.cd = "countdown", COUNTDOWN
+
+    def kickoff(self):
+        n = self.n
+        self.ball = {"x": W / 2, "y": CY, "vx": 0.0, "vy": 0.0}
+        cnt = [0, 0]
+        for p in self.players:
+            i = cnt[p["team"]]
+            cnt[p["team"]] += 1
+            x = W * (0.2 + 0.07 * (i % 2))
+            a = 0.0
+            if p["team"] == 1:
+                x, a = W - x, math.pi
+            p.update(x=x, y=H * (i + 1) / (n + 1), a=a, vx=0.0, vy=0.0, inp=(0, 0, 0))
+
+    def goal(self, team):
+        self.score[team] += 1
+        if self.ot:
+            self.finish()
+        else:
+            self.freeze = GOAL_PAUSE
+
+    def finish(self):
+        self.phase, self.cd, self.freeze = "over", OVER_SECS, 0.0
+        self.win = 0 if self.score[0] > self.score[1] else 1
+
+    def back_to_lobby(self):
+        self.players = [p for p in self.players if not p["bot"]]
+        self.phase = "lobby"
+        self.reset_match()
+        if not self.players:
+            ROOMS.pop(self.id, None)
+        else:
+            self.lobby_changed()
+
+    def step(self, dt):
+        if self.phase == "countdown":
+            self.cd -= dt
+            if self.cd <= 0:
+                self.phase = "play"
+        elif self.phase == "play":
+            if self.freeze > 0:
+                self.freeze -= dt
+                if self.freeze <= 0:
+                    self.kickoff()
+                return
+            if not self.ot:
+                self.time -= dt
+                if self.time <= 0:
+                    if self.score[0] == self.score[1]:
+                        self.ot, self.time = True, 0
+                    else:
+                        return self.finish()
+            for _ in range(2):
+                if self.freeze > 0 or self.phase != "play":
+                    break
+                self.physics(dt / 2)
+        elif self.phase == "over":
+            self.cd -= dt
+            if self.cd <= 0:
+                self.back_to_lobby()
+
+    # ---------- physics ----------
+    def physics(self, dt):
+        P, b = self.players, self.ball
+        for p in P:
+            if p["bot"]:
+                self.bot_ai(p)
+            th, st, bo = p["inp"]
+            boosting = bool(bo) and p["boost"] > 0
+            if boosting:
+                th = 1
+            ca, sa = math.cos(p["a"]), math.sin(p["a"])
+            fv = p["vx"] * ca + p["vy"] * sa           # speed along heading
+            lv = -p["vx"] * sa + p["vy"] * ca          # sideways slide
+            acc = 1300 if boosting else 650 * th
+            if th and fv * th < 0:
+                acc *= 2                               # braking
+            fv += acc * dt
+            if not th:
+                fv *= math.exp(-1.6 * dt)
+            top = 600 if boosting else 400
+            if fv > top:
+                fv = max(top, fv - 700 * dt)
+            fv = max(fv, -220)
+            lv *= math.exp(-7 * dt)
+            p["boost"] = max(0.0, p["boost"] - 40 * dt) if boosting else min(100.0, p["boost"] + 8 * dt)
+            p["a"] += st * 2.8 * max(-1, min(1, fv / 160)) * dt
+            ca, sa = math.cos(p["a"]), math.sin(p["a"])
+            p["vx"], p["vy"] = fv * ca - lv * sa, fv * sa + lv * ca
+            p["x"] += p["vx"] * dt
+            p["y"] += p["vy"] * dt
+            if p["x"] < CR:
+                p["x"], p["vx"] = CR, abs(p["vx"]) * .3
+            elif p["x"] > W - CR:
+                p["x"], p["vx"] = W - CR, -abs(p["vx"]) * .3
+            if p["y"] < CR:
+                p["y"], p["vy"] = CR, abs(p["vy"]) * .3
+            elif p["y"] > H - CR:
+                p["y"], p["vy"] = H - CR, -abs(p["vy"]) * .3
+
+        for i in range(len(P)):                        # car vs car
+            for j in range(i + 1, len(P)):
+                a, c = P[i], P[j]
+                dx, dy = c["x"] - a["x"], c["y"] - a["y"]
+                d = math.hypot(dx, dy) or .01
+                if d < 2 * CR:
+                    nx, ny, o = dx / d, dy / d, (2 * CR - d) / 2
+                    a["x"] -= nx * o; a["y"] -= ny * o
+                    c["x"] += nx * o; c["y"] += ny * o
+                    rv = (c["vx"] - a["vx"]) * nx + (c["vy"] - a["vy"]) * ny
+                    if rv < 0:
+                        j_ = -1.5 * rv / 2
+                        a["vx"] -= j_ * nx; a["vy"] -= j_ * ny
+                        c["vx"] += j_ * nx; c["vy"] += j_ * ny
+
+        k = math.exp(-.5 * dt)                         # ball
+        b["vx"] *= k
+        b["vy"] *= k
+        sp = math.hypot(b["vx"], b["vy"])
+        if sp > 1100:
+            b["vx"] *= 1100 / sp
+            b["vy"] *= 1100 / sp
+        b["x"] += b["vx"] * dt
+        b["y"] += b["vy"] * dt
+
+        for p in P:                                    # car vs ball
+            dx, dy = b["x"] - p["x"], b["y"] - p["y"]
+            d = math.hypot(dx, dy) or .01
+            md = CR + BR
+            if d < md:
+                nx, ny = dx / d, dy / d
+                b["x"] += nx * (md - d)
+                b["y"] += ny * (md - d)
+                rv = (b["vx"] - p["vx"]) * nx + (b["vy"] - p["vy"]) * ny
+                if rv < 0:
+                    j = -1.8 * rv / (1 + 1 / 3)        # ball mass 1, car mass 3
+                    b["vx"] += j * nx; b["vy"] += j * ny
+                    p["vx"] -= j * nx / 3; p["vy"] -= j * ny / 3
+
+        if b["y"] < BR:
+            b["y"], b["vy"] = BR, abs(b["vy"]) * .85
+        elif b["y"] > H - BR:
+            b["y"], b["vy"] = H - BR, -abs(b["vy"]) * .85
+        if abs(b["y"] - CY) >= GH / 2 - BR * .5:       # outside the goal mouth -> solid walls
+            if b["x"] < BR:
+                b["x"], b["vx"] = BR, abs(b["vx"]) * .85
+            elif b["x"] > W - BR:
+                b["x"], b["vx"] = W - BR, -abs(b["vx"]) * .85
+        if b["x"] < -BR:
+            self.goal(1)                               # team 0 defends the left goal
+        elif b["x"] > W + BR:
+            self.goal(0)
+
+    def bot_ai(self, p):
+        b, team = self.ball, p["team"]
+        goal_x, own_x = (W, 0) if team == 0 else (0, W)
+        mates = sorted((q for q in self.players if q["team"] == team),
+                       key=lambda q: (q["x"] - b["x"]) ** 2 + (q["y"] - b["y"]) ** 2)
+        attacker = mates[0] is p
+        if attacker:                                   # get behind the ball, then push it at the goal
+            dx, dy = b["x"] - goal_x, b["y"] - CY
+            d = math.hypot(dx, dy) or 1
+            tx = min(max(b["x"] + dx / d * 70, CR), W - CR)
+            ty = min(max(b["y"] + dy / d * 70, CR), H - CR)
+            if math.hypot(p["x"] - tx, p["y"] - ty) < 90:
+                tx, ty = b["x"], b["y"]
+        else:                                          # others hang back in front of own goal
+            side = 1 if team == 0 else -1
+            tx = own_x + side * (170 + 90 * mates.index(p))
+            ty = min(max(b["y"], CY - 130), CY + 130)
+        diff = (math.atan2(ty - p["y"], tx - p["x"]) - p["a"] + math.pi) % (2 * math.pi) - math.pi
+        dist = math.hypot(tx - p["x"], ty - p["y"])
+        th = 1 if abs(diff) < 1.2 else 0.4
+        if not attacker and dist < 40:
+            th = 0
+        bo = 1 if attacker and abs(diff) < .15 and dist > 350 else 0
+        p["inp"] = (th, max(-1, min(1, diff * 2.5)), bo)
+
+    def send_state(self):
+        if self.phase == "lobby":
+            return
+        msg = {"t": "s", "ph": self.phase, "cd": math.ceil(max(self.cd, 0)),
+               "b": [round(self.ball["x"], 1), round(self.ball["y"], 1)],
+               "c": [[p["id"], p["team"], round(p["x"], 1), round(p["y"], 1), round(p["a"], 2),
+                      int(p["boost"]), p["name"]] for p in self.players],
+               "sc": self.score, "tm": int(self.time), "ot": self.ot,
+               "fz": self.freeze > 0, "win": self.win}
+        for p in self.humans():
+            p["c"].send(msg)
+
+
+# ---------- matchmaking / messages ----------
+def find_room(n):
+    for r in ROOMS.values():
+        if r.n == n and r.phase == "lobby" and len(r.players) < 2 * n:
+            return r
+    r = Room(n)
+    ROOMS[r.id] = r
+    return r
+
+
+def leave(c):
+    r = c.room
+    if r:
+        c.room = None
+        r.remove(c)
+        c.p = None
+
+
+def handle(c, m):
+    t = m.get("t")
+    with LOCK:
+        if t == "hello":
+            c.name = clean(m.get("name", "")) or "PILOT"
+        elif t == "join":
+            mode = int(m.get("mode", 0))
+            if mode in MODES:
+                leave(c)
+                find_room(mode).add(c)
+        elif t == "team" and c.room:
+            c.room.switch(c, int(m.get("team", 0)))
+        elif t == "bots" and c.room:
+            hum = c.room.humans()
+            if hum and hum[0]["c"] is c:               # only the lobby host
+                c.room.fill_bots()
+        elif t == "leave":
+            leave(c)
+        elif t == "in" and c.p:
+            c.p["inp"] = (max(-1, min(1, int(m.get("th", 0)))),
+                          max(-1, min(1, int(m.get("st", 0)))),
+                          1 if m.get("bo") else 0)
+
+
+def summary():
+    with LOCK:
+        return {"waiting": [{"mode": r.n, "have": len(r.players), "need": 2 * r.n}
+                            for r in ROOMS.values() if r.phase == "lobby"],
+                "playing": sum(1 for r in ROOMS.values() if r.phase != "lobby")}
+
+
+# ---------- minimal WebSocket server (called from the HTTP handler) ----------
+def _read(f, n):
+    buf = b""
+    while len(buf) < n:
+        chunk = f.read(n - len(buf))
+        if not chunk:
+            raise EOFError
+        buf += chunk
+    return buf
+
+
+def _frame(c):
+    while True:
+        b0, b1 = _read(c.h.rfile, 2)
+        op, ln = b0 & 15, b1 & 127
+        if ln == 126:
+            ln = struct.unpack(">H", _read(c.h.rfile, 2))[0]
+        elif ln == 127:
+            ln = struct.unpack(">Q", _read(c.h.rfile, 8))[0]
+        if ln > 4096:
+            return None
+        mask = _read(c.h.rfile, 4) if b1 & 128 else b"\0\0\0\0"
+        data = bytes(x ^ mask[i % 4] for i, x in enumerate(_read(c.h.rfile, ln)))
+        if op == 8:
+            return None
+        if op == 9:
+            c.raw(bytes([0x8A, len(data)]), data)
+        elif op == 1:
+            return json.loads(data.decode())
+
+
+def serve(h):
+    key = h.headers.get("Sec-WebSocket-Key")
+    if not key:
+        return h.send_error(400)
+    accept = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
+    h.send_response(101)
+    h.send_header("Upgrade", "websocket")
+    h.send_header("Connection", "Upgrade")
+    h.send_header("Sec-WebSocket-Accept", accept)
+    h.end_headers()
+    c = Client(h)
+    try:
+        while True:
+            m = _frame(c)
+            if m is None:
+                break
+            try:
+                handle(c, m)
+            except (KeyError, TypeError, ValueError, AttributeError):
+                pass
+    except (OSError, EOFError, ValueError):
+        pass
+    finally:
+        with LOCK:
+            leave(c)
+
+
+def _loop():
+    nxt = time.time()
+    while True:
+        nxt += TICK
+        with LOCK:
+            for r in list(ROOMS.values()):
+                r.step(TICK)
+                r.send_state()
+        d = nxt - time.time()
+        if d > 0:
+            time.sleep(d)
+        else:
+            nxt = time.time()
+
+
+threading.Thread(target=_loop, daemon=True).start()
