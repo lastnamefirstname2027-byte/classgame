@@ -439,11 +439,10 @@ def serve(h):
     if not key:
         return h.send_error(400)
     accept = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
-    h.send_response(101)
-    h.send_header("Upgrade", "websocket")
-    h.send_header("Connection", "Upgrade")
-    h.send_header("Sec-WebSocket-Accept", accept)
-    h.end_headers()
+    # Browsers require an HTTP/1.1 status line here; the stock handler answers HTTP/1.0.
+    h.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                   "Connection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n" % accept).encode())
+    h.wfile.flush()
     c = Client(h)
     try:
         while True:
