@@ -2,7 +2,7 @@ const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),W=cv.width
 const R=(a,b)=>a+Math.random()*(b-a),C=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ld=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
 const sv=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-let scores=[],me=null,best=0,muted=ld('stardriftMute','0')==='1',starting=false;
+let scores=[],me=null,best=0,muted=ld('stardriftMute','0')==='1',starting=false,editing=false;
 const cid=(()=>{let v=ld('stardriftCid','');if(!v){v=Math.random().toString(36).slice(2)+Date.now().toString(36);sv('stardriftCid',v)}return v})();
 async function api(path,body){
   try{
@@ -20,10 +20,14 @@ function applyState(s){
   if(s.error)return;
   setLive(s.online);
   scores=s.scores||[];me=s.me||null;
-  if(me){name=me.name;best=me.best;E.pn.value=me.name;E.pn.readOnly=true;E.pn.title='One name per PC';E.hint.textContent='Your pilot name is locked to this PC'}
+  if(me){
+    name=me.name;best=me.best;E.chg.hidden=false;
+    if(!editing){E.pn.value=me.name;E.pn.readOnly=true}
+    E.hint.textContent='One pilot name per PC. You can change it any time.';
+  }
   renderScores();
 }
-const E={sc:$('sc'),bs:$('bs'),mu:$('mu'),bar:$('bar'),hp:$('hp'),fx:$('fx'),ov:$('ov'),ot:$('ot'),od:$('od'),os:$('os'),pn:$('pn'),hint:$('hint'),live:$('live'),live2:$('live2'),go:$('go'),sl:$('sl'),snd:$('snd')};
+const E={sc:$('sc'),bs:$('bs'),mu:$('mu'),bar:$('bar'),hp:$('hp'),fx:$('fx'),ov:$('ov'),ot:$('ot'),od:$('od'),os:$('os'),pn:$('pn'),hint:$('hint'),chg:$('chg'),live:$('live'),live2:$('live2'),go:$('go'),sl:$('sl'),snd:$('snd')};
 const PU={s:{c:'#3df5c8',l:'S',n:'Shield'},m:{c:'#ff4dd2',l:'M',n:'Magnet'},w:{c:'#7fb2ff',l:'T',n:'Slow time'}};
 
 // ---------- sound ----------
@@ -243,6 +247,7 @@ function syncSound(){E.snd.textContent=muted?'Sound off':'Sound on'}
 
 // ---------- flow ----------
 async function startGame(){
+  if(editing){E.od.textContent='Save your new name first, or press Escape to cancel.';return}
   if(starting)return;starting=true;
   if(!me){
     const nm=E.pn.value.trim();
@@ -271,12 +276,22 @@ function endGame(){
 function togglePause(){if(running){paused=!paused}}
 
 E.go.addEventListener('click',startGame);
+E.chg.addEventListener('click',async()=>{
+  if(!editing){editing=true;E.pn.readOnly=false;E.pn.focus();E.pn.select();E.chg.textContent='Save name';return}
+  const r=await api('/api/rename',{name:E.pn.value});
+  if(!r||r.error){E.od.textContent=r?r.error:'Cannot reach the game server.';return}
+  editing=false;E.chg.textContent='Change name';applyState(r);E.pn.blur();E.od.textContent='Name updated.';
+});
 E.snd.addEventListener('click',()=>{muted=!muted;sv('stardriftMute',muted?'1':'0');syncSound()});
 function aim(e){const r=cv.getBoundingClientRect();ship.tx=(e.clientX-r.left)*W/r.width;ship.ty=(e.clientY-r.top)*H/r.height-(e.pointerType==='touch'?60:0)}
 cv.addEventListener('pointermove',aim);
 cv.addEventListener('pointerdown',e=>{aim(e);if(paused)paused=false});
 window.addEventListener('keydown',e=>{
-  if(document.activeElement===E.pn){if(e.key==='Enter')startGame();return}
+  if(document.activeElement===E.pn){
+    if(e.key==='Enter'){editing?E.chg.click():startGame()}
+    else if(e.key==='Escape'&&editing){editing=false;E.pn.value=me.name;E.pn.readOnly=true;E.pn.blur();E.chg.textContent='Change name'}
+    return;
+  }
   const k=e.key;keys[k]=keys[k.toLowerCase()]=1;
   if(k===' '||k.startsWith('Arrow'))e.preventDefault();
   if(!running&&(k==='Enter'||k===' ')&&E.ov.style.display!=='none')startGame();

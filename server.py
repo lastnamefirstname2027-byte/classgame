@@ -52,6 +52,10 @@ def save():
     os.replace(tmp, DATA_FILE)
 
 
+def clean_name(v):
+    return re.sub(r"[^\w \-]", "", str(v)).strip().upper()[:12]
+
+
 players = load()  # { pc_id: {"name": str, "score": int} }
 
 
@@ -103,7 +107,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         with LOCK:
             if path == "/api/register":
                 if pid not in players:  # a PC that already has a name keeps it
-                    name = re.sub(r"[^\w \-]", "", str(body.get("name", ""))).strip().upper()[:12]
+                    name = clean_name(body.get("name", ""))
                     if not name:
                         return self.reply({"error": "Enter a pilot name (letters and numbers)."}, 400)
                     if any(p["name"].lower() == name.lower() for p in players.values()):
@@ -123,6 +127,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if score > players[pid]["score"]:  # only the personal best is kept
                     players[pid]["score"] = score
                     save()
+                return self.reply(state(pid))
+
+            if path == "/api/rename":  # same PC, same single entry, new name
+                if pid not in players:
+                    return self.reply({"error": "Pick a pilot name first."}, 403)
+                name = clean_name(body.get("name", ""))
+                if not name:
+                    return self.reply({"error": "Enter a pilot name (letters and numbers)."}, 400)
+                if any(k != pid and p["name"].lower() == name.lower() for k, p in players.items()):
+                    return self.reply({"error": f"{name} is taken by another PC. Pick a different name."}, 409)
+                players[pid]["name"] = name
+                save()
                 return self.reply(state(pid))
 
         self.reply({"error": "Not found."}, 404)

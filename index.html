@@ -30,6 +30,9 @@ body.playing canvas{cursor:none}
 #os:empty{display:none}
 #pn{margin-top:20px;width:210px;padding:10px 14px;font:inherit;font-size:16px;text-align:center;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;outline:none}
 #pn:focus{border-color:var(--flame)}
+#chg{margin-top:10px;padding:2px 6px;font:inherit;font-size:13px;color:var(--mute);background:none;border:0;text-decoration:underline;cursor:pointer}
+#chg:hover{color:var(--ink)}
+#chg[hidden]{display:none}
 #go{margin-top:14px;padding:13px 38px;font:inherit;font-size:18px;font-weight:800;color:#1a0f08;background:var(--flame);border:0;border-radius:12px;cursor:pointer;box-shadow:0 6px 0 #b4561c;transition:transform .1s,box-shadow .1s}
 #go:hover{transform:translateY(2px);box-shadow:0 4px 0 #b4561c}
 #go:active{transform:translateY(6px);box-shadow:0 0 0 #b4561c}
@@ -69,6 +72,7 @@ aside .live{margin-bottom:12px}
       <p id="od">Grab stars to build your streak. Dodge comets and rocks. Stay out of black holes.</p>
       <div id="os"></div>
       <input id="pn" type="text" maxlength="12" placeholder="Pilot name" autocomplete="off">
+      <button id="chg" type="button" hidden>Change name</button>
       <button id="go" type="button">Launch</button>
       <p id="hint">Move with mouse, touch, or arrow keys / WASD<br>P pauses, M mutes<br>One pilot name per PC, only your best score counts</p>
     </div>
