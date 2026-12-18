@@ -100,7 +100,7 @@ class Room:
     def new_player(self, team, name, c=None):
         self.pid += 1
         p = {"id": self.pid, "name": name, "team": team, "bot": c is None, "c": c,
-             "x": 0.0, "y": 0.0, "a": 0.0, "vx": 0.0, "vy": 0.0, "boost": 100.0, "inp": (0, 0, 0)}
+             "x": 0.0, "y": 0.0, "a": 0.0, "vx": 0.0, "vy": 0.0, "boost": 100.0, "inp": (0, 0, 0), "dir": (0, 0)}
         self.players.append(p)
         return p
 
@@ -232,6 +232,8 @@ class Room:
                 self.bot_ai(p)
             th, st, bo = p["inp"]
             boosting = bool(bo) and p["boost"] > 0
+            if not p["bot"]:
+                th, st = self.steer(p, boosting)     # WASD = screen directions
             if boosting:
                 th = 1
             ca, sa = math.cos(p["a"]), math.sin(p["a"])
@@ -315,6 +317,18 @@ class Room:
             self.goal(1)                               # team 0 defends the left goal
         elif b["x"] > W + BR:
             self.goal(0)
+
+    def steer(self, p, boosting):
+        """Turn a screen-direction request (dx, dy) into throttle + steering."""
+        dx, dy = p["dir"]
+        if not dx and not dy:
+            return 0, 0
+        wrap = lambda v: (v + math.pi) % (2 * math.pi) - math.pi
+        diff = wrap(math.atan2(dy, dx) - p["a"])
+        fv = p["vx"] * math.cos(p["a"]) + p["vy"] * math.sin(p["a"])
+        if abs(diff) > 2.4 and fv < 150 and not boosting:   # target is behind and we're slow: reverse
+            return -1, max(-1, min(1, -wrap(diff + math.pi) * 3))
+        return (1 if abs(diff) < 1.5 else 0.6), max(-1, min(1, diff * 3))
 
     def bot_ai(self, p):
         b, team = self.ball, p["team"]
@@ -405,9 +419,9 @@ def handle(c, m):
         elif t == "leave":
             leave(c)
         elif t == "in" and c.p:
-            c.p["inp"] = (max(-1, min(1, int(m.get("th", 0)))),
-                          max(-1, min(1, int(m.get("st", 0)))),
-                          1 if m.get("bo") else 0)
+            c.p["dir"] = (max(-1, min(1, int(m.get("dx", 0)))),
+                          max(-1, min(1, int(m.get("dy", 0)))))
+            c.p["inp"] = (0, 0, 1 if m.get("bo") else 0)
 
 
 def gsay(c, text):

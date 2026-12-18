@@ -78,7 +78,7 @@ h3.oh{margin:18px 0 0;font-size:15px}
 
 <div id="game" hidden>
   <canvas id="cv" width="1320" height="700"></canvas>
-  <div id="keys">Arrows / WASD to drive &middot; Space to boost &middot; Enter to chat</div>
+  <div id="keys">WASD / arrows: drive toward that side of the screen &middot; Space to boost &middot; Enter to chat</div>
 </div>
 
 <aside id="chat">
@@ -194,11 +194,11 @@ function renderLobby(){
 function sendIn(){
   if($('game').hidden)return;
   const k=keys;
-  const th=((k.ArrowUp||k.KeyW)?1:0)-((k.ArrowDown||k.KeyS)?1:0);
-  const st=((k.ArrowRight||k.KeyD)?1:0)-((k.ArrowLeft||k.KeyA)?1:0);
+  const dy=((k.ArrowDown||k.KeyS)?1:0)-((k.ArrowUp||k.KeyW)?1:0);
+  const dx=((k.ArrowRight||k.KeyD)?1:0)-((k.ArrowLeft||k.KeyA)?1:0);
   const bo=(k.Space||k.ShiftLeft)?1:0;
-  const s=th+','+st+','+bo;
-  if(s!==last){last=s;send({t:'in',th,st,bo})}
+  const s=dx+','+dy+','+bo;
+  if(s!==last){last=s;send({t:'in',dx,dy,bo})}
 }
 addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT')return;
