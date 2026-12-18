@@ -28,6 +28,7 @@ def clean(v):
 class Client:
     def __init__(self, handler):
         self.h = handler
+        self.last = 0.0
         self.name = "PILOT"
         self.room = None
         self.p = None
@@ -58,6 +59,7 @@ class Room:
         _rid[0] += 1
         self.id, self.n = _rid[0], n
         self.players, self.pid = [], 0
+        self.chat = []
         self.phase = "lobby"          # lobby -> countdown -> play -> over -> lobby
         self.reset_match()
 
@@ -70,6 +72,12 @@ class Room:
         self.cd = 0.0
         self.win = -1
         self.ball = {"x": W / 2, "y": CY, "vx": 0.0, "vy": 0.0}
+
+    def say(self, name, team, text):
+        entry = [name, team, text]
+        self.chat = (self.chat + [entry])[-30:]
+        for p in self.humans():
+            p["c"].send({"t": "chat", "h": [entry]})
 
     def humans(self):
         return [p for p in self.players if not p["bot"]]
@@ -87,6 +95,8 @@ class Room:
     def add(self, c):
         team = 0 if self.count(0) <= self.count(1) else 1
         c.room, c.p = self, self.new_player(team, c.name, c)
+        c.send({"t": "chat", "h": self.chat})
+        self.say("", -1, c.name + " joined")
         self.lobby_changed()
 
     def lobby_changed(self):
@@ -120,6 +130,7 @@ class Room:
 
     def remove(self, c):
         p = c.p
+        name = p["name"]
         if self.phase in ("lobby", "countdown"):
             self.players.remove(p)
             if self.phase == "countdown":       # someone left before kickoff: back to waiting
@@ -127,6 +138,7 @@ class Room:
                 self.phase = "lobby"
         else:                                    # mid-match: a bot takes over the car
             p["bot"], p["c"], p["name"] = True, None, "BOT"
+        self.say("", -1, name + " left")
         if not self.humans():
             ROOMS.pop(self.id, None)
         elif self.phase == "lobby":
@@ -354,10 +366,21 @@ def handle(c, m):
         if t == "hello":
             c.name = clean(m.get("name", "")) or "PILOT"
         elif t == "join":
-            mode = int(m.get("mode", 0))
-            if mode in MODES:
-                leave(c)
-                find_room(mode).add(c)
+            leave(c)
+            if m.get("room"):                          # join a specific open lobby
+                r = ROOMS.get(int(m["room"]))
+                if r and r.phase == "lobby" and len(r.players) < 2 * r.n:
+                    r.add(c)
+                else:
+                    c.send({"t": "err", "m": "That lobby is full or already started."})
+            elif int(m.get("mode", 0)) in MODES:       # quick join: any open lobby of this size
+                find_room(int(m["mode"])).add(c)
+        elif t == "chat" and c.room:
+            text = re.sub(r"[\x00-\x1f]", "", str(m.get("text", ""))).strip()[:120]
+            now = time.time()
+            if text and now - c.last > 0.4:
+                c.last = now
+                c.room.say(c.name, c.p["team"], text)
         elif t == "team" and c.room:
             c.room.switch(c, int(m.get("team", 0)))
         elif t == "bots" and c.room:
@@ -374,7 +397,8 @@ def handle(c, m):
 
 def summary():
     with LOCK:
-        return {"waiting": [{"mode": r.n, "have": len(r.players), "need": 2 * r.n}
+        return {"waiting": [{"id": r.id, "mode": r.n, "have": len(r.players), "need": 2 * r.n,
+                             "host": (r.humans() or [{"name": "?"}])[0]["name"]}
                             for r in ROOMS.values() if r.phase == "lobby"],
                 "playing": sum(1 for r in ROOMS.values() if r.phase != "lobby")}
 

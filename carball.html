@@ -7,7 +7,7 @@
 <style>
 :root{--bg:#070614;--panel:#0f0d24;--line:#2a2750;--ink:#eceaff;--mute:#8d89b8;--or:#ff8a3d;--bl:#3d8bff;--teal:#3df5c8}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;user-select:none}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:14px;padding:8px;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;user-select:none}
 [hidden]{display:none!important}
 .box{width:min(94vw,560px);padding:28px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:18px}
 h1{margin:0 0 6px;font-size:40px;letter-spacing:-.03em;color:var(--bl)}
@@ -31,7 +31,16 @@ button:hover{border-color:var(--bl)}
 .team button{width:100%;padding:8px;font-size:13px}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 #game{position:relative}
-canvas{display:block;width:min(98vw,calc(96vh*1320/700));height:auto;aspect-ratio:1320/700;background:#050410;border-radius:14px}
+canvas{display:block;width:min(calc(98vw - 300px),calc(96vh*1320/700));height:auto;aspect-ratio:1320/700;background:#050410;border-radius:14px}
+#open{display:flex;flex-direction:column;gap:8px;margin:6px 0 16px;color:var(--mute);font-size:14px}
+#open button{font-size:14px;padding:10px 14px;text-align:left}
+h3.oh{margin:18px 0 0;font-size:15px}
+#chat{width:270px;height:min(70vh,520px);display:flex;flex-direction:column;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#chat h3{margin:0 0 8px;font-size:15px}
+#log{flex:1;overflow-y:auto;font-size:14px;line-height:1.45;word-break:break-word;user-select:text}
+#log .sys{color:var(--mute);font-style:italic}
+#ci{width:100%;margin-top:8px;font-size:14px;text-align:left;padding:9px 12px}
+@media(max-width:900px){canvas{width:98vw}#chat{width:min(94vw,560px);height:200px}}
 #keys{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:12px;color:var(--mute);pointer-events:none}
 </style>
 </head>
@@ -44,6 +53,8 @@ canvas{display:block;width:min(98vw,calc(96vh*1320/700));height:auto;aspect-rati
     <button data-m="1">1v1</button><button data-m="2">2v2</button><button data-m="4">4v4</button>
   </div>
   <div id="err"></div>
+  <h3 class="oh">Open lobbies</h3>
+  <div id="open"></div>
   <a class="link" href="/">&larr; Back to games</a>
 </div>
 
@@ -62,8 +73,14 @@ canvas{display:block;width:min(98vw,calc(96vh*1320/700));height:auto;aspect-rati
 
 <div id="game" hidden>
   <canvas id="cv" width="1320" height="700"></canvas>
-  <div id="keys">Arrows / WASD to drive &middot; Space to boost</div>
+  <div id="keys">Arrows / WASD to drive &middot; Space to boost &middot; Enter to chat</div>
 </div>
+
+<aside id="chat" hidden>
+  <h3>Chat</h3>
+  <div id="log"></div>
+  <input id="ci" maxlength="120" placeholder="Message (Enter to send)" autocomplete="off">
+</aside>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -73,14 +90,14 @@ let ws=null,lobby=null,prev=null,cur=null,curT=0,keys={},last='';
 
 $('nm').value=localStorage.getItem('carName')||'';
 const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
-const show=s=>['menu','lobby','game'].forEach(k=>$(k).hidden=k!==s);
+const show=s=>{['menu','lobby','game'].forEach(k=>$(k).hidden=k!==s);$('chat').hidden=s==='menu'};
 
-function join(mode){
+function join(mode,room){
   const n=$('nm').value.trim();
   if(!n){$('err').textContent='Enter a name first.';return}
-  localStorage.setItem('carName',n);$('err').textContent='';
+  localStorage.setItem('carName',n);$('err').textContent='';$('log').innerHTML='';
   ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
-  ws.onopen=()=>{send({t:'hello',name:n});send({t:'join',mode})};
+  ws.onopen=()=>{send({t:'hello',name:n});send({t:'join',mode,room})};
   ws.onmessage=e=>on(JSON.parse(e.data));
   ws.onclose=()=>{ws=null;cur=prev=null;show('menu');$('err').textContent='Disconnected from the server.'};
 }
@@ -89,10 +106,40 @@ document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>join(+b.data
 document.querySelectorAll('.team button').forEach(b=>b.onclick=()=>send({t:'team',team:+b.dataset.t}));
 $('bots').onclick=()=>send({t:'bots'});
 $('leave').onclick=leave;
-$('nm').addEventListener('keydown',e=>{if(e.key==='Enter')join(1)});
+$('ci').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){const t=$('ci').value.trim();if(t)send({t:'chat',text:t});$('ci').value='';if(!$('game').hidden)$('ci').blur()}
+  else if(e.key==='Escape')$('ci').blur();
+});
+$('ci').addEventListener('focus',()=>{keys={};sendIn()});
+function addChat(h){
+  const log=$('log');
+  for(const [n,t,x] of h){
+    const d=document.createElement('div');
+    if(t<0){d.className='sys';d.textContent=x}
+    else{const b=document.createElement('b');b.textContent=n+': ';b.style.color=COL[t];d.append(b,document.createTextNode(x))}
+    log.appendChild(d);
+  }
+  while(log.children.length>60)log.firstChild.remove();
+  log.scrollTop=1e9;
+}
+async function pollOpen(){
+  if($('menu').hidden)return;
+  try{
+    const d=await (await fetch('/api/lobbies')).json(),o=$('open');o.innerHTML='';
+    if(!d.waiting.length){o.textContent='No open lobbies yet. Start one with a button above.';return}
+    for(const r of d.waiting){
+      const b=document.createElement('button');
+      b.textContent=r.mode+'v'+r.mode+' \u00b7 '+r.host+' \u00b7 '+r.have+'/'+r.need+' players \u2014 Join';
+      b.onclick=()=>join(r.mode,r.id);o.appendChild(b);
+    }
+  }catch(e){}
+}
+setInterval(pollOpen,2000);pollOpen();
 
 function on(m){
-  if(m.t==='lobby'){lobby=m;cur=prev=null;show('lobby');renderLobby()}
+  if(m.t==='chat')addChat(m.h);
+  else if(m.t==='err'){leave();$('err').textContent=m.m}
+  else if(m.t==='lobby'){lobby=m;cur=prev=null;show('lobby');renderLobby()}
   else if(m.t==='s'){
     if($('game').hidden){show('game');last=''}
     prev=cur;cur=m;curT=performance.now();
@@ -127,6 +174,7 @@ function sendIn(){
 }
 addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT')return;
+  if(e.code==='Enter'&&!$('chat').hidden){e.preventDefault();$('ci').focus();return}
   if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();
   keys[e.code]=1;sendIn();
 });
