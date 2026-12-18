@@ -4,7 +4,9 @@ import hashlib
 import json
 import math
 import re
+import socket
 import struct
+import sys
 import threading
 import time
 
@@ -18,6 +20,8 @@ MODES = (1, 2, 4)              # players per team (1v1, 2v2, 4v4)
 
 LOCK = threading.RLock()
 ROOMS = {}
+CLIENTS = set()      # every connected page (for the lobby-wide chat)
+GCHAT = []           # last messages of the lobby-wide chat
 _rid = [0]
 
 
@@ -29,18 +33,26 @@ class Client:
     def __init__(self, handler):
         self.h = handler
         self.last = 0.0
-        self.name = "PILOT"
+        self.dead = False
+        self.name = "GUEST"
         self.room = None
         self.p = None
         self.lock = threading.Lock()
 
     def raw(self, head, data=b""):
+        if self.dead:
+            return
         try:
             with self.lock:
                 self.h.wfile.write(head + data)
                 self.h.wfile.flush()
         except OSError:
-            pass
+            # A stuck or vanished PC must never block the game loop: drop it.
+            self.dead = True
+            try:
+                self.h.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     def send(self, obj):
         data = json.dumps(obj, separators=(",", ":")).encode()
@@ -375,12 +387,15 @@ def handle(c, m):
                     c.send({"t": "err", "m": "That lobby is full or already started."})
             elif int(m.get("mode", 0)) in MODES:       # quick join: any open lobby of this size
                 find_room(int(m["mode"])).add(c)
-        elif t == "chat" and c.room:
+        elif t == "chat":
             text = re.sub(r"[\x00-\x1f]", "", str(m.get("text", ""))).strip()[:120]
             now = time.time()
             if text and now - c.last > 0.4:
                 c.last = now
-                c.room.say(c.name, c.p["team"], text)
+                if m.get("scope") == "g":
+                    gsay(c, text)
+                elif c.room:
+                    c.room.say(c.name, c.p["team"], text)
         elif t == "team" and c.room:
             c.room.switch(c, int(m.get("team", 0)))
         elif t == "bots" and c.room:
@@ -393,6 +408,13 @@ def handle(c, m):
             c.p["inp"] = (max(-1, min(1, int(m.get("th", 0)))),
                           max(-1, min(1, int(m.get("st", 0)))),
                           1 if m.get("bo") else 0)
+
+
+def gsay(c, text):
+    entry = [c.name, c.p["team"] if c.p else 2, text]
+    GCHAT[:] = (GCHAT + [entry])[-30:]
+    for x in list(CLIENTS):
+        x.send({"t": "chat", "g": 1, "h": [entry]})
 
 
 def summary():
@@ -444,6 +466,20 @@ def serve(h):
                    "Connection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n" % accept).encode())
     h.wfile.flush()
     c = Client(h)
+    sock = h.connection
+    try:
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)       # no Nagle delay
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)       # notice dead PCs
+        for opt, v in (("TCP_KEEPIDLE", 20), ("TCP_KEEPINTVL", 10), ("TCP_KEEPCNT", 3)):
+            if hasattr(socket, opt):
+                sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, opt), v)
+        if sys.platform.startswith("linux"):                             # writes give up after 2 s
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", 2, 0))
+    except OSError:
+        pass
+    with LOCK:
+        CLIENTS.add(c)
+    c.send({"t": "chat", "g": 1, "h": GCHAT})
     try:
         while True:
             m = _frame(c)
@@ -457,6 +493,7 @@ def serve(h):
         pass
     finally:
         with LOCK:
+            CLIENTS.discard(c)
             leave(c)
 
 

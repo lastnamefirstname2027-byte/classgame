@@ -36,9 +36,14 @@ canvas{display:block;width:min(calc(98vw - 300px),calc(96vh*1320/700));height:au
 #open button{font-size:14px;padding:10px 14px;text-align:left}
 h3.oh{margin:18px 0 0;font-size:15px}
 #chat{width:270px;height:min(70vh,520px);display:flex;flex-direction:column;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
-#chat h3{margin:0 0 8px;font-size:15px}
-#log{flex:1;overflow-y:auto;font-size:14px;line-height:1.45;word-break:break-word;user-select:text}
-#log .sys{color:var(--mute);font-style:italic}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+.tabs button{flex:1;padding:6px;font-size:13px;border-radius:8px}
+.tabs button.on{background:var(--bl);color:#04122b;border-color:var(--bl)}
+.tabs button.new::after{content:" \2022";color:var(--or)}
+
+.log{flex:1;overflow-y:auto;font-size:14px;line-height:1.45;word-break:break-word;user-select:text}
+
+.log .sys{color:var(--mute);font-style:italic}
 #ci{width:100%;margin-top:8px;font-size:14px;text-align:left;padding:9px 12px}
 @media(max-width:900px){canvas{width:98vw}#chat{width:min(94vw,560px);height:200px}}
 #keys{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:12px;color:var(--mute);pointer-events:none}
@@ -76,9 +81,10 @@ h3.oh{margin:18px 0 0;font-size:15px}
   <div id="keys">Arrows / WASD to drive &middot; Space to boost &middot; Enter to chat</div>
 </div>
 
-<aside id="chat" hidden>
-  <h3>Chat</h3>
-  <div id="log"></div>
+<aside id="chat">
+  <div class="tabs"><button id="tg" class="on" type="button">Everyone</button><button id="tr" type="button" hidden>Lobby</button></div>
+  <div id="logg" class="log"></div>
+  <div id="logr" class="log" hidden></div>
   <input id="ci" maxlength="120" placeholder="Message (Enter to send)" autocomplete="off">
 </aside>
 
@@ -90,37 +96,59 @@ let ws=null,lobby=null,prev=null,cur=null,curT=0,keys={},last='';
 
 $('nm').value=localStorage.getItem('carName')||'';
 const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
-const show=s=>{['menu','lobby','game'].forEach(k=>$(k).hidden=k!==s);$('chat').hidden=s==='menu'};
+let scope='g',screen='menu';
+function setScope(s){
+  scope=s;$('logg').hidden=s!=='g';$('logr').hidden=s!=='r';
+  $('tg').classList.toggle('on',s==='g');$('tr').classList.toggle('on',s==='r');
+  $(s==='g'?'tg':'tr').classList.remove('new');$('log'+s).scrollTop=1e9;
+}
+const show=s=>{
+  ['menu','lobby','game'].forEach(k=>$(k).hidden=k!==s);$('tr').hidden=s==='menu';
+  if((s==='menu')!==(screen==='menu'))setScope(s==='menu'?'g':'r');
+  screen=s;
+};
 
+function connect(){
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  ws.onopen=()=>{$('err').textContent='';const n=$('nm').value.trim();if(n)send({t:'hello',name:n})};
+  ws.onmessage=e=>on(JSON.parse(e.data));
+  ws.onclose=()=>{
+    ws=null;cur=prev=null;
+    if(screen!=='menu'){show('menu');$('err').textContent='Connection lost. Reconnecting...'}
+    setTimeout(connect,1500);
+  };
+}
 function join(mode,room){
   const n=$('nm').value.trim();
   if(!n){$('err').textContent='Enter a name first.';return}
-  localStorage.setItem('carName',n);$('err').textContent='';$('log').innerHTML='';
-  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
-  ws.onopen=()=>{send({t:'hello',name:n});send({t:'join',mode,room})};
-  ws.onmessage=e=>on(JSON.parse(e.data));
-  ws.onclose=()=>{ws=null;cur=prev=null;show('menu');$('err').textContent='Disconnected from the server.'};
+  if(!ws||ws.readyState!==1){$('err').textContent='Connecting to the server... try again in a second.';return}
+  localStorage.setItem('carName',n);$('err').textContent='';$('logr').innerHTML='';
+  send({t:'hello',name:n});send({t:'join',mode,room});
 }
-function leave(){if(ws){ws.onclose=null;ws.close();ws=null}cur=prev=null;show('menu')}
+function leave(){send({t:'leave'});cur=prev=null;show('menu')}
+connect();
 document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>join(+b.dataset.m));
 document.querySelectorAll('.team button').forEach(b=>b.onclick=()=>send({t:'team',team:+b.dataset.t}));
 $('bots').onclick=()=>send({t:'bots'});
 $('leave').onclick=leave;
 $('ci').addEventListener('keydown',e=>{
-  if(e.key==='Enter'){const t=$('ci').value.trim();if(t)send({t:'chat',text:t});$('ci').value='';if(!$('game').hidden)$('ci').blur()}
+  if(e.key==='Enter'){const t=$('ci').value.trim();if(t){const n=$('nm').value.trim();if(!n){$('err').textContent='Enter your name first.';return}send({t:'hello',name:n});send({t:'chat',text:t,scope})}$('ci').value='';if(!$('game').hidden)$('ci').blur()}
   else if(e.key==='Escape')$('ci').blur();
 });
+$('tg').onclick=()=>setScope('g');$('tr').onclick=()=>setScope('r');
+document.addEventListener('click',e=>{if(e.target.tagName==='BUTTON')e.target.blur()});
 $('ci').addEventListener('focus',()=>{keys={};sendIn()});
-function addChat(h){
-  const log=$('log');
+function addChat(h,g){
+  const log=$(g?'logg':'logr');
   for(const [n,t,x] of h){
     const d=document.createElement('div');
     if(t<0){d.className='sys';d.textContent=x}
-    else{const b=document.createElement('b');b.textContent=n+': ';b.style.color=COL[t];d.append(b,document.createTextNode(x))}
+    else{const b=document.createElement('b');b.textContent=n+': ';b.style.color=COL[t]||'#eceaff';d.append(b,document.createTextNode(x))}
     log.appendChild(d);
   }
   while(log.children.length>60)log.firstChild.remove();
   log.scrollTop=1e9;
+  if(scope!==(g?'g':'r')&&h.length)$(g?'tg':'tr').classList.add('new');
 }
 async function pollOpen(){
   if($('menu').hidden)return;
@@ -137,8 +165,8 @@ async function pollOpen(){
 setInterval(pollOpen,2000);pollOpen();
 
 function on(m){
-  if(m.t==='chat')addChat(m.h);
-  else if(m.t==='err'){leave();$('err').textContent=m.m}
+  if(m.t==='chat')addChat(m.h,m.g);
+  else if(m.t==='err'){cur=prev=null;show('menu');$('err').textContent=m.m}
   else if(m.t==='lobby'){lobby=m;cur=prev=null;show('lobby');renderLobby()}
   else if(m.t==='s'){
     if($('game').hidden){show('game');last=''}
