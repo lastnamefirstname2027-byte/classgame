@@ -17,7 +17,6 @@ const THEMES = {
         title: 'NEON CATCHER',
         desc: 'Catch <span style="color:#00f3ff;">CYAN</span> orbs. Dodge <span style="color:#ff007f;">RED</span> mines.',
         trail: 'rgba(10, 10, 26, 0.35)',
-        clear: '#0a0a1a',
         playerGlow: '#00f3ff',
         playerFill: '#00f3ff',
         playerCore: '#ffffff',
@@ -31,7 +30,6 @@ const THEMES = {
         title: 'DEEP SEA HUNTER',
         desc: 'Collect <span style="color:#ffd166;">GOLD</span> treasure. Dodge <span style="color:#ff595e;">SEA MINES</span>.',
         trail: 'rgba(7, 39, 59, 0.35)',
-        clear: '#07273b',
         playerGlow: '#ffd166',
         playerFill: '#c9972c',
         playerCore: '#fff3b0',
@@ -42,7 +40,23 @@ const THEMES = {
     }
 };
 
-let currentThemeKey = localStorage.getItem('catcherTheme') || 'neon';
+function readStorage(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch (_) {
+        return null;
+    }
+}
+
+function writeStorage(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch (_) {
+        // Ignore storage errors in restricted contexts
+    }
+}
+
+let currentThemeKey = readStorage('catcherTheme') || 'neon';
 if (!THEMES[currentThemeKey]) currentThemeKey = 'neon';
 
 let score = 0;
@@ -57,24 +71,33 @@ let items = [];
 let particles = [];
 let keys = {};
 
-let highScores = JSON.parse(localStorage.getItem('neonCatcherScores')) || [];
+let highScores = [];
+try {
+    highScores = JSON.parse(readStorage('neonCatcherScores') || '[]');
+    if (!Array.isArray(highScores)) highScores = [];
+} catch (_) {
+    highScores = [];
+}
 
 function applyTheme(themeKey) {
     currentThemeKey = THEMES[themeKey] ? themeKey : 'neon';
-    localStorage.setItem('catcherTheme', currentThemeKey);
+    writeStorage('catcherTheme', currentThemeKey);
+
     const theme = THEMES[currentThemeKey];
-
+    document.documentElement.setAttribute('data-theme', currentThemeKey);
     document.body.classList.toggle('theme-sea', currentThemeKey === 'sea');
-    themeToggleBtn.textContent = `THEME: ${theme.label}`;
-    overlayDesc.innerHTML = theme.desc;
-    overlayTitle.style.color = theme.titleColor;
-    overlayTitle.style.textShadow = `0 0 15px ${theme.titleColor}`;
 
-    if (!isGameOver) {
-        overlayTitle.textContent = theme.title;
+    if (themeToggleBtn) {
+        themeToggleBtn.textContent = `THEME: ${theme.label}`;
+        themeToggleBtn.setAttribute('aria-pressed', String(currentThemeKey === 'sea'));
+    }
+    if (overlayDesc) overlayDesc.innerHTML = theme.desc;
+    if (overlayTitle) {
+        overlayTitle.style.color = theme.titleColor;
+        overlayTitle.style.textShadow = `0 0 15px ${theme.titleColor}`;
+        if (!isGameOver) overlayTitle.textContent = theme.title;
     }
 
-    // Recolor existing items and particles immediately
     items.forEach(item => {
         item.color = item.type === 'orb' ? theme.orbColor : theme.mineColor;
     });
@@ -83,10 +106,9 @@ function applyTheme(themeKey) {
     });
 }
 
-themeToggleBtn.addEventListener('click', () => {
-    const nextTheme = currentThemeKey === 'neon' ? 'sea' : 'neon';
-    applyTheme(nextTheme);
-});
+function toggleTheme() {
+    applyTheme(currentThemeKey === 'neon' ? 'sea' : 'neon');
+}
 
 function renderScoreboard() {
     scoreListEl.innerHTML = '';
@@ -96,7 +118,16 @@ function renderScoreboard() {
     }
     highScores.forEach((entry, index) => {
         const li = document.createElement('li');
-        li.innerHTML = `<span class="rank-name">${index + 1}. ${entry.name}</span><span class="pts">${entry.score}</span>`;
+        const rankName = document.createElement('span');
+        rankName.className = 'rank-name';
+        rankName.textContent = `${index + 1}. ${entry.name}`;
+
+        const pts = document.createElement('span');
+        pts.className = 'pts';
+        pts.textContent = String(entry.score);
+
+        li.appendChild(rankName);
+        li.appendChild(pts);
         scoreListEl.appendChild(li);
     });
 }
@@ -106,12 +137,19 @@ function saveScore(name, finalScore) {
     highScores.push({ name, score: finalScore });
     highScores.sort((a, b) => b.score - a.score);
     highScores = highScores.slice(0, 10);
-    localStorage.setItem('neonCatcherScores', JSON.stringify(highScores));
+    writeStorage('neonCatcherScores', JSON.stringify(highScores));
     renderScoreboard();
 }
 
-window.addEventListener('keydown', e => keys[e.key] = true);
-window.addEventListener('keyup', e => keys[e.key] = false);
+window.addEventListener('keydown', e => {
+    keys[e.key] = true;
+    if ((e.key === 't' || e.key === 'T') && document.activeElement !== playerNameInput) {
+        toggleTheme();
+    }
+});
+window.addEventListener('keyup', e => {
+    keys[e.key] = false;
+});
 canvas.addEventListener('mousemove', e => {
     const rect = canvas.getBoundingClientRect();
     player.x = e.clientX - rect.left - player.width / 2;
@@ -294,6 +332,7 @@ function endGame() {
     startBtn.textContent = 'PLAY AGAIN';
 }
 
+themeToggleBtn.addEventListener('click', toggleTheme);
 startBtn.addEventListener('click', startGame);
 
 applyTheme(currentThemeKey);
