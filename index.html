@@ -12,19 +12,28 @@
             color: #00f3ff;
             font-family: 'Courier New', Courier, monospace;
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
             height: 100vh;
             overflow: hidden;
             user-select: none;
         }
+        #main-container {
+            display: flex;
+            gap: 24px;
+            align-items: flex-start;
+        }
+        #game-area {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
         #ui {
             display: flex;
             justify-content: space-between;
             width: 600px;
             margin-bottom: 10px;
-            font-size: 20px;
+            font-size: 18px;
             font-weight: bold;
             text-shadow: 0 0 10px #00f3ff;
         }
@@ -32,19 +41,36 @@
             background-color: #0a0a1a;
             border: 2px solid #00f3ff;
             box-shadow: 0 0 25px rgba(0, 243, 255, 0.3);
-            cursor: none;
+            cursor: crosshair; /* Keeps cursor clearly visible */
         }
         #overlay {
             position: absolute;
+            top: 32px;
+            left: 0;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            background: rgba(5, 5, 16, 0.85);
+            background: rgba(5, 5, 16, 0.9);
             width: 604px;
             height: 504px;
-            top: 50%;
-            transform: translateY(-46%);
+            z-index: 10;
+        }
+        input[type="text"] {
+            margin-top: 15px;
+            padding: 10px 14px;
+            font-size: 16px;
+            font-family: inherit;
+            text-align: center;
+            background: #0a0a1a;
+            color: #00f3ff;
+            border: 2px solid #00f3ff;
+            outline: none;
+            box-shadow: 0 0 10px rgba(0, 243, 255, 0.3);
+            width: 220px;
+        }
+        input[type="text"]::placeholder {
+            color: rgba(0, 243, 255, 0.45);
         }
         button {
             padding: 12px 30px;
@@ -56,30 +82,85 @@
             cursor: pointer;
             box-shadow: 0 0 15px rgba(255, 0, 127, 0.4);
             transition: all 0.2s;
-            margin-top: 20px;
+            margin-top: 18px;
         }
         button:hover {
             background: #ff007f;
             color: #fff;
             box-shadow: 0 0 25px #ff007f;
         }
+        #scoreboard {
+            width: 230px;
+            height: 504px;
+            margin-top: 32px;
+            background-color: #0a0a1a;
+            border: 2px solid #ff007f;
+            box-shadow: 0 0 20px rgba(255, 0, 127, 0.25);
+            padding: 16px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+        }
+        #scoreboard h2 {
+            margin: 0 0 16px 0;
+            font-size: 18px;
+            text-align: center;
+            color: #ff007f;
+            text-shadow: 0 0 10px #ff007f;
+            border-bottom: 1px solid rgba(255, 0, 127, 0.4);
+            padding-bottom: 8px;
+        }
+        #score-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            font-size: 15px;
+        }
+        #score-list li {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 6px;
+            border-bottom: 1px dashed rgba(0, 243, 255, 0.25);
+        }
+        #score-list li .rank-name {
+            color: #00f3ff;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 135px;
+        }
+        #score-list li .pts {
+            color: #ffffff;
+            font-weight: bold;
+        }
         .hidden { display: none !important; }
     </style>
 </head>
 <body>
 
-    <div id="ui">
-        <span>SCORE: <span id="score">0</span></span>
-        <span>LIVES: <span id="lives">3</span></span>
-    </div>
+    <div id="main-container">
+        <div id="game-area">
+            <div id="ui">
+                <span>PLAYER: <span id="active-player">GUEST</span></span>
+                <span>SCORE: <span id="score">0</span></span>
+                <span>LIVES: <span id="lives">3</span></span>
+            </div>
 
-    <canvas id="gameCanvas" width="600" height="500"></canvas>
+            <canvas id="gameCanvas" width="600" height="500"></canvas>
 
-    <div id="overlay">
-        <h1 style="color: #ff007f; text-shadow: 0 0 15px #ff007f; margin: 0;">NEON CATCHER</h1>
-        <p style="color: #aaa; margin-top: 10px;">Catch <span style="color:#00f3ff;">CYAN</span> orbs. Dodge <span style="color:#ff007f;">RED</span> mines.</p>
-        <p style="color: #aaa; font-size: 14px;">Move with Mouse or Arrow Keys</p>
-        <button id="startBtn">START GAME</button>
+            <div id="overlay">
+                <h1 style="color: #ff007f; text-shadow: 0 0 15px #ff007f; margin: 0;">NEON CATCHER</h1>
+                <p style="color: #aaa; margin-top: 10px;">Catch <span style="color:#00f3ff;">CYAN</span> orbs. Dodge <span style="color:#ff007f;">RED</span> mines.</p>
+                <p style="color: #aaa; font-size: 14px; margin-bottom: 5px;">Move with Mouse or Arrow Keys</p>
+                <input type="text" id="playerName" placeholder="Enter your name" maxlength="12" />
+                <button id="startBtn">START GAME</button>
+            </div>
+        </div>
+
+        <aside id="scoreboard">
+            <h2>TOP SCORES</h2>
+            <ul id="score-list"></ul>
+        </aside>
     </div>
 
     <script src="game.js"></script>
