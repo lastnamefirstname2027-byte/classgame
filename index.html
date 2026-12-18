@@ -1,237 +1,77 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="neon">
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cyber-Catcher / Deep Sea Hunter</title>
-    <style>
-        :root {
-            --bg-main: #050510;
-            --bg-panel: #0a0a1a;
-            --accent-primary: #00f3ff;
-            --accent-secondary: #ff007f;
-            --text-main: #00f3ff;
-            --text-muted: #9aa5b1;
-            --border-glow: rgba(0, 243, 255, 0.35);
-            --panel-glow: rgba(255, 0, 127, 0.25);
-        }
-
-        :root[data-theme="sea"],
-        body.theme-sea {
-            --bg-main: #041724;
-            --bg-panel: #07273b;
-            --accent-primary: #ffd166;
-            --accent-secondary: #ff595e;
-            --text-main: #72efdd;
-            --text-muted: #b8d8e3;
-            --border-glow: rgba(255, 209, 102, 0.4);
-            --panel-glow: rgba(114, 239, 221, 0.22);
-        }
-
-        body {
-            margin: 0;
-            padding: 0;
-            background-color: var(--bg-main);
-            color: var(--text-main);
-            font-family: 'Courier New', Courier, monospace;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            overflow: hidden;
-            user-select: none;
-            transition: background-color 0.25s ease, color 0.25s ease;
-        }
-
-        #main-container {
-            display: flex;
-            gap: 24px;
-            align-items: flex-start;
-        }
-
-        #game-area {
-            position: relative;
-            display: flex;
-            flex-direction: column;
-        }
-
-        #ui {
-            position: relative;
-            z-index: 20;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            width: 600px;
-            margin-bottom: 10px;
-            font-size: 16px;
-            font-weight: bold;
-            text-shadow: 0 0 10px var(--border-glow);
-        }
-
-        #themeToggle {
-            margin-top: 0;
-            padding: 6px 12px;
-            font-size: 13px;
-            color: var(--accent-primary);
-            border: 1.5px solid var(--accent-primary);
-            box-shadow: 0 0 10px var(--border-glow);
-            background: var(--bg-panel);
-        }
-
-        #themeToggle:hover {
-            background: var(--accent-primary);
-            color: var(--bg-main);
-            box-shadow: 0 0 18px var(--accent-primary);
-        }
-
-        canvas {
-            background-color: var(--bg-panel);
-            border: 2px solid var(--accent-primary);
-            box-shadow: 0 0 25px var(--border-glow);
-            cursor: crosshair;
-        }
-
-        #overlay {
-            position: absolute;
-            top: 42px;
-            left: 0;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            background: rgba(5, 5, 16, 0.9);
-            width: 604px;
-            height: 504px;
-            z-index: 10;
-        }
-
-        :root[data-theme="sea"] #overlay,
-        body.theme-sea #overlay {
-            background: rgba(4, 23, 36, 0.92);
-        }
-
-        input[type="text"] {
-            margin-top: 15px;
-            padding: 10px 14px;
-            font-size: 16px;
-            font-family: inherit;
-            text-align: center;
-            background: var(--bg-panel);
-            color: var(--accent-primary);
-            border: 2px solid var(--accent-primary);
-            outline: none;
-            box-shadow: 0 0 10px var(--border-glow);
-            width: 220px;
-        }
-
-        input[type="text"]::placeholder {
-            color: var(--text-muted);
-            opacity: 0.7;
-        }
-
-        button {
-            padding: 12px 30px;
-            font-size: 18px;
-            font-family: inherit;
-            background: transparent;
-            color: var(--accent-secondary);
-            border: 2px solid var(--accent-secondary);
-            cursor: pointer;
-            box-shadow: 0 0 15px var(--panel-glow);
-            transition: all 0.2s;
-            margin-top: 18px;
-        }
-
-        button:hover {
-            background: var(--accent-secondary);
-            color: #ffffff;
-            box-shadow: 0 0 25px var(--accent-secondary);
-        }
-
-        #scoreboard {
-            width: 230px;
-            height: 504px;
-            margin-top: 42px;
-            background-color: var(--bg-panel);
-            border: 2px solid var(--accent-secondary);
-            box-shadow: 0 0 20px var(--panel-glow);
-            padding: 16px;
-            box-sizing: border-box;
-            display: flex;
-            flex-direction: column;
-        }
-
-        #scoreboard h2 {
-            margin: 0 0 16px 0;
-            font-size: 18px;
-            text-align: center;
-            color: var(--accent-secondary);
-            text-shadow: 0 0 10px var(--panel-glow);
-            border-bottom: 1px solid var(--border-glow);
-            padding-bottom: 8px;
-        }
-
-        #score-list {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-            font-size: 15px;
-        }
-
-        #score-list li {
-            display: flex;
-            justify-content: space-between;
-            padding: 10px 6px;
-            border-bottom: 1px dashed var(--border-glow);
-        }
-
-        #score-list li .rank-name {
-            color: var(--accent-primary);
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            max-width: 135px;
-        }
-
-        #score-list li .pts {
-            color: #ffffff;
-            font-weight: bold;
-        }
-
-        .hidden { display: none !important; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Stardrift</title>
+<style>
+:root{--bg:#070614;--panel:#0f0d24;--line:#2a2750;--ink:#eceaff;--mute:#8d89b8;--flame:#ff8a3d;--star:#ffd75e;--teal:#3df5c8;--hot:#ff4d6d}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;user-select:none;overflow:hidden}
+#wrap{display:flex;gap:20px;align-items:flex-start;padding:10px}
+#stage{position:relative;width:min(96vw,calc(92vh*.75),570px);aspect-ratio:3/4}
+canvas{width:100%;height:100%;display:block;border-radius:18px;border:1px solid var(--line);touch-action:none;box-shadow:0 0 60px rgba(255,138,61,.08)}
+body.playing canvas{cursor:none}
+#hud{position:absolute;inset:0 0 auto 0;display:flex;justify-content:space-between;align-items:flex-start;padding:14px 18px;pointer-events:none}
+#sc{display:block;font-size:34px;line-height:1;font-weight:800;letter-spacing:-.02em}
+#bs{display:block;margin-top:4px;font-size:12px;color:var(--mute)}
+#combo{text-align:center;min-width:70px}
+#mu{font-size:22px;color:var(--star);font-weight:800}
+#combo i{display:block;height:4px;margin-top:4px;background:var(--line);border-radius:2px;overflow:hidden}
+#bar{display:block;height:100%;width:0;background:var(--star)}
+#hp{font-size:22px;letter-spacing:3px;color:var(--hot)}
+#hp .off{color:var(--line)}
+#fx{position:absolute;left:18px;top:74px;display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;pointer-events:none}
+#ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(7,6,20,.84);border-radius:18px}
+#ot{margin:0;font-size:clamp(40px,9vw,60px);font-weight:800;letter-spacing:-.03em;color:var(--flame);text-shadow:0 0 34px rgba(255,138,61,.55)}
+#od{max-width:320px;margin:10px 0 0;color:var(--mute);line-height:1.5}
+#os{margin:16px 0 0;display:grid;grid-template-columns:repeat(3,auto);gap:6px 22px;font-size:13px;color:var(--mute)}
+#os b{display:block;font-size:24px;color:var(--ink)}
+#os:empty{display:none}
+#pn{margin-top:20px;width:210px;padding:10px 14px;font:inherit;font-size:16px;text-align:center;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;outline:none}
+#pn:focus{border-color:var(--flame)}
+#go{margin-top:14px;padding:13px 38px;font:inherit;font-size:18px;font-weight:800;color:#1a0f08;background:var(--flame);border:0;border-radius:12px;cursor:pointer;box-shadow:0 6px 0 #b4561c;transition:transform .1s,box-shadow .1s}
+#go:hover{transform:translateY(2px);box-shadow:0 4px 0 #b4561c}
+#go:active{transform:translateY(6px);box-shadow:0 0 0 #b4561c}
+#hint{margin:18px 0 0;font-size:12px;color:var(--mute);line-height:1.6}
+aside{width:210px;margin-top:0;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:18px}
+aside h2{margin:0 0 10px;font-size:17px}
+#sl{list-style:none;margin:0;padding:0;font-size:14px}
+#sl li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+#sl li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sl li span:last-child{color:var(--star);font-weight:700}
+#sl .empty{color:var(--mute);justify-content:center;border:0}
+#snd{margin-top:14px;width:100%;padding:8px;font:inherit;font-size:13px;color:var(--mute);background:transparent;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+#snd:hover{color:var(--ink);border-color:var(--mute)}
+@media(max-width:860px){aside{display:none}}
+@media(prefers-reduced-motion:reduce){#go{transition:none}}
+</style>
 </head>
 <body>
-
-    <div id="main-container">
-        <div id="game-area">
-            <div id="ui">
-                <span>PLAYER: <span id="active-player">GUEST</span></span>
-                <span>SCORE: <span id="score">0</span></span>
-                <span>LIVES: <span id="lives">3</span></span>
-                <button id="themeToggle" type="button" aria-label="Toggle visual theme" aria-pressed="false">THEME: NEON</button>
-            </div>
-
-            <canvas id="gameCanvas" width="600" height="500"></canvas>
-
-            <div id="overlay">
-                <h1 id="overlayTitle" style="margin: 0;">NEON CATCHER</h1>
-                <p id="overlayDesc" style="color: var(--text-muted); margin-top: 10px;">
-                    Catch <span style="color:#00f3ff;">CYAN</span> orbs. Dodge <span style="color:#ff007f;">RED</span> mines.
-                </p>
-                <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 5px;">Move with Mouse or Arrow Keys • Press T to switch theme</p>
-                <input type="text" id="playerName" placeholder="Enter your name" maxlength="12" />
-                <button id="startBtn" type="button">START GAME</button>
-            </div>
-        </div>
-
-        <aside id="scoreboard">
-            <h2>TOP SCORES</h2>
-            <ul id="score-list"></ul>
-        </aside>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="c" width="540" height="720"></canvas>
+    <div id="hud">
+      <div><b id="sc">0</b><small id="bs">best 0</small></div>
+      <div id="combo"><b id="mu">x1</b><i><u id="bar"></u></i></div>
+      <div id="hp"></div>
     </div>
-
-    <script src="game.js?v=2"></script>
+    <div id="fx"></div>
+    <div id="ov">
+      <h1 id="ot">Stardrift</h1>
+      <p id="od">Grab stars to build your streak. Dodge comets and rocks. Stay out of black holes.</p>
+      <div id="os"></div>
+      <input id="pn" type="text" maxlength="12" placeholder="Pilot name" autocomplete="off">
+      <button id="go" type="button">Launch</button>
+      <p id="hint">Move with mouse, touch, or arrow keys / WASD<br>P pauses, M mutes</p>
+    </div>
+  </div>
+  <aside>
+    <h2>Top pilots</h2>
+    <ul id="sl"></ul>
+    <button id="snd" type="button">Sound on</button>
+  </aside>
+</div>
+<script src="game.js?v=3"></script>
 </body>
 </html>
