@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import math
+import random
 import re
 import socket
 import struct
@@ -11,12 +12,15 @@ import threading
 import time
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-W, H, CY = 1200, 700, 350      # pitch size and vertical centre
-GH = 240                       # goal mouth height
 BR, CR = 22, 28                # ball / car radius
 TICK = 1 / 30
 MATCH_SECS, COUNTDOWN, GOAL_PAUSE, OVER_SECS = 180, 5, 2.5, 8
 MODES = (1, 2, 4)              # players per team (1v1, 2v2, 4v4)
+# pitch width, height and goal mouth for each mode: bigger teams get a bigger pitch
+DIMS = {1: (1200, 700, 240), 2: (1500, 860, 290), 4: (1900, 1060, 340)}
+# kickoff spots as fractions of the pitch, measured from your own goal
+FORMATION = {1: [(.25, .5)], 2: [(.2, .3), (.2, .7)], 4: [(.07, .5), (.22, .22), (.22, .78), (.36, .5)]}
+SEQ = [0]                      # tick counter sent with every state, so browsers can interpolate on time
 
 LOCK = threading.RLock()
 ROOMS = {}
@@ -70,6 +74,10 @@ class Room:
     def __init__(self, n):
         _rid[0] += 1
         self.id, self.n = _rid[0], n
+        self.W, self.H, self.GH = DIMS[n]
+        self.CY = self.H / 2
+        self.touch, self.scorer = None, ""
+        self.clock = 0.0
         self.players, self.pid = [], 0
         self.chat = []
         self.phase = "lobby"          # lobby -> countdown -> play -> over -> lobby
@@ -83,7 +91,7 @@ class Room:
         self.freeze = 0.0
         self.cd = 0.0
         self.win = -1
-        self.ball = {"x": W / 2, "y": CY, "vx": 0.0, "vy": 0.0}
+        self.ball = {"x": self.W / 2, "y": self.CY, "vx": 0.0, "vy": 0.0}
 
     def say(self, name, team, text):
         entry = [name, team, text]
@@ -100,7 +108,8 @@ class Room:
     def new_player(self, team, name, c=None):
         self.pid += 1
         p = {"id": self.pid, "name": name, "team": team, "bot": c is None, "c": c,
-             "x": 0.0, "y": 0.0, "a": 0.0, "vx": 0.0, "vy": 0.0, "boost": 100.0, "inp": (0, 0, 0), "dir": (0, 0)}
+             "x": 0.0, "y": 0.0, "a": 0.0, "vx": 0.0, "vy": 0.0, "boost": 100.0, "inp": (0, 0, 0), "dir": (0, 0),
+             "aimy": 0.0, "aim_t": 0.0, "stuck": 0.0, "back": 0.0, "back_st": 0}
         self.players.append(p)
         return p
 
@@ -165,19 +174,28 @@ class Room:
         self.phase, self.cd = "countdown", COUNTDOWN
 
     def kickoff(self):
-        n = self.n
-        self.ball = {"x": W / 2, "y": CY, "vx": 0.0, "vy": 0.0}
+        W, H = self.W, self.H
+        self.ball = {"x": W / 2, "y": self.CY, "vx": 0.0, "vy": 0.0}
+        self.touch = None
+        form = FORMATION[self.n]
         cnt = [0, 0]
         for p in self.players:
             i = cnt[p["team"]]
             cnt[p["team"]] += 1
-            x = W * (0.2 + 0.07 * (i % 2))
-            a = 0.0
+            fx, fy = form[i % len(form)]
+            x, a = W * fx, 0.0
             if p["team"] == 1:
                 x, a = W - x, math.pi
-            p.update(x=x, y=H * (i + 1) / (n + 1), a=a, vx=0.0, vy=0.0, inp=(0, 0, 0))
+            p.update(x=x, y=H * fy, a=a, vx=0.0, vy=0.0, inp=(0, 0, 0))
 
     def goal(self, team):
+        t = self.touch
+        if t is None:
+            self.scorer = ""
+        elif t["team"] == team:
+            self.scorer = t["name"]
+        else:
+            self.scorer = "Own goal by " + t["name"]
         self.score[team] += 1
         if self.ot:
             self.finish()
@@ -226,10 +244,12 @@ class Room:
 
     # ---------- physics ----------
     def physics(self, dt):
+        W, H, CY, GH = self.W, self.H, self.CY, self.GH
         P, b = self.players, self.ball
+        self.clock += dt
         for p in P:
             if p["bot"]:
-                self.bot_ai(p)
+                self.bot_ai(p, dt)
             th, st, bo = p["inp"]
             boosting = bool(bo) and p["boost"] > 0
             if not p["bot"]:
@@ -283,6 +303,17 @@ class Room:
         k = math.exp(-.5 * dt)                         # ball
         b["vx"] *= k
         b["vy"] *= k
+        # curved walls: near a wall the floor tilts up, so a resting ball rolls back into play
+        ramp = 60
+        if b["y"] < ramp:
+            b["vy"] += 420 * (1 - b["y"] / ramp) * dt
+        elif b["y"] > H - ramp:
+            b["vy"] -= 420 * (1 - (H - b["y"]) / ramp) * dt
+        if abs(b["y"] - CY) >= GH / 2:                 # side walls (not in front of the goal mouth)
+            if b["x"] < ramp:
+                b["vx"] += 420 * (1 - b["x"] / ramp) * dt
+            elif b["x"] > W - ramp:
+                b["vx"] -= 420 * (1 - (W - b["x"]) / ramp) * dt
         sp = math.hypot(b["vx"], b["vy"])
         if sp > 1100:
             b["vx"] *= 1100 / sp
@@ -300,6 +331,7 @@ class Room:
                 b["y"] += ny * (md - d)
                 rv = (b["vx"] - p["vx"]) * nx + (b["vy"] - p["vy"]) * ny
                 if rv < 0:
+                    self.touch = p                      # last car to hit the ball gets the goal
                     j = -1.8 * rv / (1 + 1 / 3)        # ball mass 1, car mass 3
                     b["vx"] += j * nx; b["vy"] += j * ny
                     p["vx"] -= j * nx / 3; p["vy"] -= j * ny / 3
@@ -330,27 +362,49 @@ class Room:
             return -1, max(-1, min(1, -wrap(diff + math.pi) * 3))
         return (1 if abs(diff) < 1.5 else 0.6), max(-1, min(1, diff * 3))
 
-    def bot_ai(self, p):
+    def bot_ai(self, p, dt):
+        W, H, CY, GH = self.W, self.H, self.CY, self.GH
         b, team = self.ball, p["team"]
         goal_x, own_x = (W, 0) if team == 0 else (0, W)
+        side = 1 if team == 0 else -1
         mates = sorted((q for q in self.players if q["team"] == team),
                        key=lambda q: (q["x"] - b["x"]) ** 2 + (q["y"] - b["y"]) ** 2)
-        attacker = mates[0] is p
+        role = mates.index(p)
+        near_ball = math.hypot(b["x"] - p["x"], b["y"] - p["y"]) < 200
+        attacker = role == 0 or near_ball              # anyone close to the ball clears it instead of parking
+        support = self.n == 4 and role == 1 and not attacker
         if attacker:                                   # get behind the ball, then push it at the goal
-            dx, dy = b["x"] - goal_x, b["y"] - CY
+            if p["back"] > self.clock:                 # unsticking: reverse away in an arc, then come again
+                p["inp"] = (-1, p["back_st"], 0)
+                return
+            if self.clock > p["aim_t"]:                # aim at a different part of the goal now and then
+                p["aimy"], p["aim_t"] = random.uniform(-.3, .3) * GH, self.clock + random.uniform(2, 4)
+            dx, dy = b["x"] - goal_x, b["y"] - (CY + p["aimy"])
             d = math.hypot(dx, dy) or 1
             tx = min(max(b["x"] + dx / d * 70, CR), W - CR)
             ty = min(max(b["y"] + dy / d * 70, CR), H - CR)
             if math.hypot(p["x"] - tx, p["y"] - ty) < 90:
                 tx, ty = b["x"], b["y"]
-        else:                                          # others hang back in front of own goal
-            side = 1 if team == 0 else -1
-            tx = own_x + side * (170 + 90 * mates.index(p))
-            ty = min(max(b["y"], CY - 130), CY + 130)
+            # pinned against the ball (head-on with another car, or on a wall)? back off for a moment
+            if math.hypot(b["vx"], b["vy"]) < 40 and math.hypot(b["x"] - p["x"], b["y"] - p["y"]) < CR + BR + 30:
+                p["stuck"] += dt
+            else:
+                p["stuck"] = max(0.0, p["stuck"] - dt)
+            if p["stuck"] > .9:
+                p["stuck"], p["back"], p["back_st"] = 0.0, self.clock + random.uniform(.5, .9), random.choice((-1, 1))
+        elif support:                                  # 4v4: one car follows the play a little behind the ball
+            tx = min(max(b["x"] - side * 280, CR), W - CR)
+            ty = min(max((b["y"] + CY) / 2, CR), H - CR)
+        else:                                          # the rest guard the goal, spread across it
+            first = 2 if self.n == 4 else 1
+            k, nd = role - first, max(1, self.n - first)
+            tx = own_x + side * (W * .08 + 70 * k)
+            spread = (k - (nd - 1) / 2) * 150
+            ty = min(max(CY + spread + (b["y"] - CY) * .4, CY - GH / 2 - 60), CY + GH / 2 + 60)
         diff = (math.atan2(ty - p["y"], tx - p["x"]) - p["a"] + math.pi) % (2 * math.pi) - math.pi
         dist = math.hypot(tx - p["x"], ty - p["y"])
         th = 1 if abs(diff) < 1.2 else 0.4
-        if not attacker and dist < 40:
+        if not attacker and not support and dist < 40:
             th = 0
         bo = 1 if attacker and abs(diff) < .15 and dist > 350 else 0
         p["inp"] = (th, max(-1, min(1, diff * 2.5)), bo)
@@ -358,12 +412,13 @@ class Room:
     def send_state(self):
         if self.phase == "lobby":
             return
-        msg = {"t": "s", "ph": self.phase, "cd": math.ceil(max(self.cd, 0)),
+        msg = {"t": "s", "q": SEQ[0], "ph": self.phase, "cd": math.ceil(max(self.cd, 0)),
+               "fd": [self.W, self.H, self.GH],
                "b": [round(self.ball["x"], 1), round(self.ball["y"], 1)],
                "c": [[p["id"], p["team"], round(p["x"], 1), round(p["y"], 1), round(p["a"], 2),
-                      int(p["boost"]), p["name"]] for p in self.players],
+                      int(p["boost"]), p["name"], 1 if p["inp"][2] and p["boost"] > 0 else 0] for p in self.players],
                "sc": self.score, "tm": int(self.time), "ot": self.ot,
-               "fz": self.freeze > 0, "win": self.win}
+               "fz": self.freeze > 0, "win": self.win, "gs": self.scorer}
         for p in self.humans():
             p["c"].send(msg)
 
@@ -528,6 +583,7 @@ def _loop():
     while True:
         nxt += TICK
         with LOCK:
+            SEQ[0] += 1
             for r in list(ROOMS.values()):
                 r.step(TICK)
                 r.send_state()
