@@ -9,6 +9,7 @@ import time
 import webbrowser
 
 import carball
+import tankarena
 
 HOST = "0.0.0.0"  # listen on every network interface
 PORT = int(os.environ.get("PORT", 8000))
@@ -91,19 +92,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    ROUTES = {"/": "/hub.html", "/stardrift": "/index.html", "/carball": "/carball.html"}
+    ROUTES = {"/": "/hub.html", "/stardrift": "/index.html", "/carball": "/carball.html",
+              "/tanks": "/tanks.html"}
 
     def do_GET(self):
         route = self.path.split("?")[0]
         if route == "/ws":
             return carball.serve(self)
+        if route == "/ws-tank":
+            return tankarena.serve(self)
         if route == "/api/live":   # read-only: the home page must not count as a player
             with LOCK:
                 now = time.time()
                 sd = sum(1 for t in SEEN.values() if now - t <= ONLINE_WINDOW)
-            return self.reply({"stardrift": {"playing": sd}, "carball": carball.live()})
+            return self.reply({"stardrift": {"playing": sd}, "carball": carball.live(),
+                               "tanks": tankarena.live()})
         if route == "/api/lobbies":
             return self.reply(carball.summary())
+        if route == "/api/tanks-best":
+            return self.reply(tankarena.best())
         if route == "/api/state":
             with LOCK:
                 return self.reply(state(self.pc_id(self.headers.get("X-Cid", ""))))

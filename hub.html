@@ -11,17 +11,18 @@
 :root[data-theme=dusk]{--bg:#3a240df1;--panel:#222050;--line:#3b3870;--ink:#f3f1ff;--mute:#aaa6d8}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
-main{width:min(94vw,860px);padding:24px 0;text-align:center}
+main{width:min(94vw,1000px);padding:24px 0;text-align:center}
 h1{margin:0;font-size:clamp(36px,7vw,56px);letter-spacing:-.03em}
 .sub{margin:8px 0 32px;color:var(--mute)}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:20px}
 .card{display:block;padding:28px 24px;text-align:left;text-decoration:none;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:18px;transition:transform .15s,border-color .15s,box-shadow .15s}
 .card:hover,.card:focus-visible{transform:translateY(-4px);outline:none}
 .card.a:hover,.card.a:focus-visible{border-color:var(--flame);box-shadow:0 0 40px rgba(255,138,61,.15)}
 .card.b:hover,.card.b:focus-visible{border-color:var(--blue);box-shadow:0 0 40px rgba(61,139,255,.15)}
+.card.c:hover,.card.c:focus-visible{border-color:#ff4d6d;box-shadow:0 0 40px rgba(255,77,109,.15)}
 .ico{font-size:44px;line-height:1}
 .card h2{margin:14px 0 6px;font-size:26px}
-.card.a h2{color:var(--flame)}.card.b h2{color:var(--blue)}
+.card.a h2{color:var(--flame)}.card.b h2{color:var(--blue)}.card.c h2{color:#ff4d6d}
 .card p{margin:0;color:var(--mute);line-height:1.5}
 .meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:18px;font-size:13px;font-weight:700}
 .tag{color:var(--mute)}
@@ -53,6 +54,12 @@ h1{margin:0;font-size:clamp(36px,7vw,56px);letter-spacing:-.03em}
       <p>Drive a car, smash the ball into the other team's goal. 1v1, 2v2 or 4v4 with a lobby.</p>
       <div class="meta"><span class="tag">Multiplayer</span><span class="live" id="l-cb">&nbsp;</span></div>
     </a>
+    <a class="card c" href="/tanks">
+      <div class="ico">&#128165;</div>
+      <h2>Tank Arena</h2>
+      <p>Everyone in one arena. Shoot shapes, level up, pick upgrades and hunt the biggest tank. Jump in any time.</p>
+      <div class="meta"><span class="tag">Multiplayer</span><span class="live" id="l-tk">&nbsp;</span></div>
+    </a>
   </div>
 </main>
 <script>
@@ -71,6 +78,8 @@ async function poll(){
     set('l-sd',s>0,s>0?s+' playing now':'Nobody playing');
     const p=c.playing+c.lobby;
     set('l-cb',p>0,p>0?[c.playing&&c.playing+' in matches',c.lobby&&c.lobby+' in lobby'].filter(Boolean).join(' \u00b7 '):(c.online?c.online+' online, nobody playing':'Nobody playing'));
+    const k=d.tanks;
+    set('l-tk',k.playing>0,k.playing>0?k.playing+' in the arena':(k.online?k.online+' watching':'Nobody playing'));
   }catch(e){}
 }
 poll();setInterval(poll,3000);
