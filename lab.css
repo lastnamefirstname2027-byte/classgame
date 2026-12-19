@@ -1,0 +1,48 @@
+/* Lab Games: one look for the home page and every game.
+   Instrument-panel enamel (olive in the dark theme, putty grey in the lighter one),
+   condensed DIN-style legends, and a colour per game like colour-coded network cables.
+   Fonts are ones already installed on lab PCs (Windows: Bahnschrift, Segoe UI; Ubuntu: Ubuntu). */
+:root{
+  --bg:#2b2716;--plate:#38321e;--plate-2:#443d25;--edge:#5a5133;--ink:#f2ead2;--mute:#b8ad8a;
+  --glass:#10140f;--glass-edge:#000;--led:#6dff8a;--amber:#ffb43a;--danger:#ff6b5e;
+  --stardrift:#ff8a3d;--carball:#3d8bff;--tanks:#ff5a5f;
+  --accent:var(--amber);--accent-ink:#1d1606;
+  --legend:"Bahnschrift","DIN Alternate","D-DIN","Ubuntu Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",sans-serif;
+  --body:"Ubuntu","Segoe UI","Roboto","Helvetica Neue",Arial,sans-serif;
+  --r-plate:10px;--r-ctl:7px;
+  color-scheme:dark;
+}
+:root[data-theme=dusk]{
+  --bg:#c9c4b2;--plate:#e3dfd2;--plate-2:#d6d1c1;--edge:#aaa38c;--ink:#23211a;--mute:#625c47;
+  --glass:#12160f;--accent-ink:#1d1606;color-scheme:light;
+}
+html{background:var(--bg)}
+body{font-family:var(--body);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+h1,h2,h3,button,.legend{font-family:var(--legend);font-stretch:condensed}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* faceplates */
+.plate{background:var(--plate);border:1px solid var(--edge);border-radius:var(--r-plate);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 22px 50px rgba(0,0,0,.28)}
+
+/* controls */
+.btn{font-family:var(--legend);font-stretch:condensed;font-weight:700;font-size:17px;letter-spacing:.01em;
+  padding:10px 18px;color:var(--ink);background:var(--plate-2);border:1px solid var(--edge);border-radius:var(--r-ctl);cursor:pointer}
+.btn:hover{border-color:var(--mute)}
+.btn-go{color:var(--accent-ink);background:var(--accent);border-color:transparent;box-shadow:0 3px 0 rgba(0,0,0,.35)}
+.btn-go:hover{filter:brightness(1.08);border-color:transparent}
+.btn-go:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.35)}
+.field{font:inherit;font-size:16px;padding:10px 12px;color:var(--ink);background:var(--bg);
+  border:1px solid var(--edge);border-radius:var(--r-ctl);outline:none}
+.field:focus{border-color:var(--accent)}
+.back{color:var(--mute);font-size:14px}
+.back:hover{color:var(--ink)}
+
+/* status light, like the link light on a network port */
+.led{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:#45412e;box-shadow:inset 0 0 0 1px rgba(0,0,0,.45)}
+.led.on{background:var(--led);box-shadow:0 0 7px var(--led)}
+.led.busy{background:var(--led);box-shadow:0 0 7px var(--led);animation:lab-blink 1.1s steps(2) infinite}
+.led.off{background:var(--danger);box-shadow:0 0 6px var(--danger)}
+@keyframes lab-blink{50%{background:#45412e;box-shadow:none}}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

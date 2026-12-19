@@ -5,50 +5,57 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Car Soccer</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch(e){}</script>
+<link rel="stylesheet" href="/lab.css">
 <style>
-:root{--bg:#070614;--panel:#0f0d24;--line:#2a2750;--ink:#eceaff;--mute:#8d89b8;--or:#ff8a3d;--bl:#3d8bff;--teal:#3df5c8}
-:root[data-theme=dusk]{--bg:#17163c;--panel:#222050;--line:#3b3870;--ink:#f3f1ff;--mute:#aaa6d8}
+:root{--accent:var(--carball);--accent-ink:#04122b;--or:#ff8a3d;--bl:#3d8bff}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:14px;padding:8px;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;user-select:none}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:14px;padding:8px;user-select:none}
 [hidden]{display:none!important}
-.box{width:min(94vw,560px);padding:28px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:18px}
-h1{margin:0 0 6px;font-size:40px;letter-spacing:-.03em;color:var(--bl)}
-p{color:var(--mute);line-height:1.5}
-input{width:220px;padding:10px 14px;font:inherit;font-size:16px;text-align:center;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;outline:none}
-input:focus{border-color:var(--bl)}
-button{font:inherit;font-weight:800;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 20px;cursor:pointer}
-button:hover{border-color:var(--bl)}
-.modes{display:flex;gap:12px;justify-content:center;margin:20px 0 8px}
-.modes button{font-size:22px;padding:16px 22px;background:var(--bl);color:#04122b;border:0;box-shadow:0 5px 0 #1f5ab8}
-.modes button:hover{transform:translateY(2px);box-shadow:0 3px 0 #1f5ab8}
+.box{width:min(94vw,560px);padding:0 28px 24px;background:var(--plate);border:1px solid var(--edge);border-radius:var(--r-plate);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 22px 50px rgba(0,0,0,.28)}
+.box::before{content:"";display:block;height:6px;margin:0 -28px 22px;background:var(--accent)}
+h1{margin:0 0 6px;font-size:52px;line-height:.95;font-weight:700}
+p{color:var(--mute);line-height:1.5;font-size:15px}
+input{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:var(--r-ctl);outline:none}
+input:focus{border-color:var(--accent)}
+#nm{width:100%;padding:11px 14px;font-size:18px}
+button{font-family:var(--legend);font-stretch:condensed;font-weight:700;font-size:16px;color:var(--ink);background:var(--plate-2);
+  border:1px solid var(--edge);border-radius:var(--r-ctl);padding:10px 18px;cursor:pointer}
+button:hover{border-color:var(--mute)}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0 8px}
+.modes button{font-size:28px;padding:14px 10px;color:var(--accent-ink);background:var(--accent);border:0;box-shadow:0 3px 0 rgba(0,0,0,.35)}
+.modes button:hover{filter:brightness(1.08)}
+.modes button:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.35)}
 .link{color:var(--mute);font-size:14px}
-#err{color:#ff4d6d;min-height:20px;margin:8px 0 0;font-size:14px}
-.teams{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0;text-align:left}
-.team{padding:12px;border-radius:12px;border:1px solid var(--line)}
-.team h3{margin:0 0 8px;font-size:15px}
+.link:hover{color:var(--ink)}
+#err{color:var(--danger);min-height:20px;margin:8px 0 0;font-size:14px}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+.team{padding:0 12px 12px;border-radius:var(--r-ctl);border:1px solid var(--edge);background:var(--bg);overflow:hidden}
+.team::before{content:"";display:block;height:4px;margin:0 -12px 10px}
+.t0::before{background:var(--or)}.t1::before{background:var(--bl)}
+.team h3{margin:0 0 6px;font-size:20px;font-weight:700}
 .t0 h3{color:var(--or)}.t1 h3{color:var(--bl)}
 .team ul{list-style:none;margin:0 0 10px;padding:0}
-.team li{padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.team li{padding:7px 0;border-bottom:1px solid var(--edge);font-size:15px}
 .team li.empty{color:var(--mute);font-style:italic}
-.team button{width:100%;padding:8px;font-size:13px}
+.team button{width:100%;padding:8px;font-size:15px}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#bots{color:var(--accent-ink);background:var(--accent);border-color:transparent}
 #game{position:relative}
-canvas{display:block;background:#050410;border-radius:14px}
+canvas{display:block;background:#050410;border-radius:var(--r-plate);box-shadow:0 22px 50px rgba(0,0,0,.35)}
 #open{display:flex;flex-direction:column;gap:8px;margin:6px 0 16px;color:var(--mute);font-size:14px}
-#open button{font-size:14px;padding:10px 14px;text-align:left}
-h3.oh{margin:18px 0 0;font-size:15px}
-#chat{width:270px;height:min(70vh,520px);display:flex;flex-direction:column;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#open button{font-family:var(--body);font-weight:600;font-size:14px;padding:10px 14px;text-align:left}
+h3.oh{margin:20px 0 0;font-size:19px;font-weight:700}
+#chat{width:270px;height:min(70vh,520px);display:flex;flex-direction:column;padding:12px;background:var(--plate);border:1px solid var(--edge);border-radius:var(--r-plate)}
 .tabs{display:flex;gap:6px;margin-bottom:8px}
-.tabs button{flex:1;padding:6px;font-size:13px;border-radius:8px}
-.tabs button.on{background:var(--bl);color:#04122b;border-color:var(--bl)}
+.tabs button{flex:1;padding:6px;font-size:15px}
+.tabs button.on{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}
 .tabs button.new::after{content:" \2022";color:var(--or)}
-
 .log{flex:1;overflow-y:auto;font-size:14px;line-height:1.45;word-break:break-word;user-select:text}
-
 .log .sys{color:var(--mute);font-style:italic}
-#ci{width:100%;margin-top:8px;font-size:14px;text-align:left;padding:9px 12px}
+#ci{width:100%;margin-top:8px;font-size:14px;padding:9px 12px}
 @media(max-width:900px){#chat{width:min(94vw,560px);height:200px}}
-#keys{margin-top:6px;text-align:center;font-size:12px;color:var(--mute);pointer-events:none}
+#keys{margin-top:6px;text-align:center;font-size:13px;color:var(--mute);pointer-events:none}
 </style>
 </head>
 <body>
@@ -62,7 +69,7 @@ h3.oh{margin:18px 0 0;font-size:15px}
   <div id="err"></div>
   <h3 class="oh">Open lobbies</h3>
   <div id="open"></div>
-  <a class="link" href="/">&larr; Back to games</a>
+  <a class="link" href="/">&larr; All games</a>
 </div>
 
 <div class="box" id="lobby" hidden>
@@ -92,6 +99,7 @@ h3.oh{margin:18px 0 0;font-size:15px}
 
 <script>
 const $=id=>document.getElementById(id);
+const LEG=getComputedStyle(document.documentElement).getPropertyValue('--legend').trim()||'sans-serif';
 const GD=60,BR=22;                 // goal depth and ball radius, in pitch units
 const TMS=1000/30,DELAY=80;        // server tick length, and how far behind live we draw (smooths out network jitter)
 const COL=['#ff8a3d','#3d8bff'],DARK=['#b8561a','#1f5ab8'],NAME=['ORANGE','BLUE'];
@@ -394,7 +402,7 @@ function frame(now){
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
   for(const [c,x,y] of cars){                                                            // names
     const [px,py]=W2S(x,y),mine=c[0]===me;
-    ctx.font=(mine?'800 ':'700 ')+Math.round(13*u)+'px "Trebuchet MS",sans-serif';
+    ctx.font=(mine?'800 ':'700 ')+Math.round(13*u)+'px '+LEG;
     ctx.lineWidth=4;ctx.strokeStyle='rgba(5,10,8,.85)';ctx.strokeText(mine?'YOU':c[6],px,py-44*view.s-8);
     ctx.fillStyle=mine?'#fff':COL[c[1]];ctx.fillText(mine?'YOU':c[6],px,py-44*view.s-8);
   }
@@ -403,10 +411,10 @@ function frame(now){
   ctx.fillStyle='rgba(8,10,24,.88)';rr(ctx,cx-bw*1.9,top-bh/2,bw*3.8,bh,bh/2.4);ctx.fill();
   ctx.fillStyle=COL[0];rr(ctx,cx-bw*1.9,top-bh/2,bw,bh,bh/2.4);ctx.fill();
   ctx.fillStyle=COL[1];rr(ctx,cx+bw*.9,top-bh/2,bw,bh,bh/2.4);ctx.fill();
-  ctx.font='900 '+Math.round(28*u)+'px "Trebuchet MS",sans-serif';ctx.fillStyle='#fff';
+  ctx.font='900 '+Math.round(28*u)+'px '+LEG;ctx.fillStyle='#fff';
   ctx.fillText(m.sc[0],cx-bw*1.4,top+1);ctx.fillText(m.sc[1],cx+bw*1.4,top+1);
   const mm=Math.floor(m.tm/60),ss=String(m.tm%60).padStart(2,'0');
-  ctx.font='800 '+Math.round((m.ot?17:24)*u)+'px "Trebuchet MS",sans-serif';ctx.fillStyle=m.ot?'#ffd75e':'#eceaff';
+  ctx.font='800 '+Math.round((m.ot?17:24)*u)+'px '+LEG;ctx.fillStyle=m.ot?'#ffd75e':'#eceaff';
   ctx.fillText(m.ot?'OVERTIME':mm+':'+ss,cx,top+1);
   // boost gauge for my car
   const mine=m.c.find(c=>c[0]===me);
@@ -415,8 +423,8 @@ function frame(now){
     ctx.fillStyle='rgba(8,10,24,.8)';ctx.beginPath();ctx.arc(gx,gy,R+8,0,7);ctx.fill();
     ctx.lineWidth=8*u;ctx.lineCap='round';ctx.strokeStyle='rgba(255,255,255,.12)';ctx.beginPath();ctx.arc(gx,gy,R,Math.PI*.75,Math.PI*2.25);ctx.stroke();
     ctx.strokeStyle=pv>.25?'#ffb300':'#ff4d4d';ctx.beginPath();ctx.arc(gx,gy,R,Math.PI*.75,Math.PI*(.75+1.5*pv));ctx.stroke();ctx.lineCap='butt';
-    ctx.font='900 '+Math.round(22*u)+'px "Trebuchet MS",sans-serif';ctx.fillStyle='#fff';ctx.fillText(mine[5],gx,gy-2);
-    ctx.font='700 '+Math.round(10*u)+'px "Trebuchet MS",sans-serif';ctx.fillStyle='#8d89b8';ctx.fillText('BOOST',gx,gy+R*.55);
+    ctx.font='900 '+Math.round(22*u)+'px '+LEG;ctx.fillStyle='#fff';ctx.fillText(mine[5],gx,gy-2);
+    ctx.font='700 '+Math.round(10*u)+'px '+LEG;ctx.fillStyle='#8d89b8';ctx.fillText('BOOST',gx,gy+R*.55);
   }
   // big messages
   let big='',small='',col='#fff',pop=1;
@@ -427,9 +435,9 @@ function frame(now){
   if(big){
     ctx.fillStyle='rgba(5,6,18,.5)';ctx.fillRect(0,CHp/2-70*u,CWp,140*u);
     ctx.save();ctx.translate(CWp/2,CHp/2-6*u);ctx.scale(pop,pop);
-    ctx.font='900 '+Math.round(80*u)+'px "Trebuchet MS",sans-serif';ctx.lineWidth=10;ctx.strokeStyle='rgba(5,6,18,.9)';
+    ctx.font='900 '+Math.round(80*u)+'px '+LEG;ctx.lineWidth=10;ctx.strokeStyle='rgba(5,6,18,.9)';
     ctx.strokeText(big,0,0);ctx.fillStyle=col;ctx.fillText(big,0,0);ctx.restore();
-    if(small){ctx.font='700 '+Math.round(20*u)+'px "Trebuchet MS",sans-serif';ctx.fillStyle='#d6d3f5';ctx.fillText(small,CWp/2,CHp/2+46*u)}
+    if(small){ctx.font='700 '+Math.round(20*u)+'px '+LEG;ctx.fillStyle='#d6d3f5';ctx.fillText(small,CWp/2,CHp/2+46*u)}
   }
 }
 requestAnimationFrame(frame);

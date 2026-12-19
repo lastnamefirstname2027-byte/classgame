@@ -116,7 +116,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self.reply(state(self.pc_id(self.headers.get("X-Cid", ""))))
         if route in self.ROUTES:
             self.path = self.ROUTES[route]
-        elif not route.endswith((".html", ".js", ".ico")):  # never serve server.py / scores.json
+        elif not route.endswith((".html", ".js", ".css", ".ico")):  # never serve server.py / scores.json
             return self.send_error(404)
         super().do_GET()
 
