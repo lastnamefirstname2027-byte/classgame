@@ -26,8 +26,9 @@ TICK = 1 / 30
 CELL = 200                   # spatial-hash cell size
 MAX_LEVEL = 40
 TIER_LEVELS = (10, 25)       # level for the tier-2 class choice (tier 3 is now the Overdrive power-up)
-POWER_CAP = 10               # tanks stop getting stronger here; later levels only earn ranks (looks)
+POWER_CAP = 10               # stat points stop here; later levels add only VET_BONUS and a rank
 POINTS_PER_LEVEL = 2         # stat points per level up to the cap: 18 in total
+VET_BONUS = .002             # after the cap: +0.2% health and bullet damage per level (level 40 = +6%)
 RANKS = [(40, "Diamond"), (30, "Gold"), (20, "Silver"), (10, "Bronze")]
 STAT_MAX = 7
 BOT_TARGET = 8               # bots fill the arena up to this many tanks
@@ -193,6 +194,10 @@ def power_level(level):
     return min(level, POWER_CAP)
 
 
+def vet_mult(level):
+    return 1 + VET_BONUS * max(0, level - POWER_CAP)
+
+
 def points_for(level):
     return POINTS_PER_LEVEL * (power_level(level) - 1)
 
@@ -313,7 +318,7 @@ class Tank:
     def max_hp(self):
         if self.boss:
             return self.boss_hp
-        return 50 + 2 * (power_level(self.level) - 1) + 20 * self.stats[1]
+        return (50 + 2 * (power_level(self.level) - 1) + 20 * self.stats[1]) * vet_mult(self.level)
 
     def body(self):
         if self.boss:
@@ -333,7 +338,8 @@ class Tank:
     def bdmg(self):
         if self.boss:
             return 9
-        return 7 * (1 + .25 * self.stats[5]) * (BOT_DAMAGE if self.weak else 1) * (2 if self.has("damage") else 1)
+        return (7 * (1 + .25 * self.stats[5]) * (BOT_DAMAGE if self.weak else 1) * (2 if self.has("damage") else 1)
+                * vet_mult(self.level))
 
     def reload_time(self):
         if self.boss:
@@ -1109,7 +1115,7 @@ def drop(c):
 
 def config():
     return {"t": "cfg", "world": WORLD, "need": NEED, "stats": STAT_NAMES, "smax": STAT_MAX,
-            "tiers": TIER_LEVELS, "cap": POWER_CAP, "ranks": RANKS, "shapes": [[s["sides"], s["r"]] for s in SHAPES],
+            "tiers": TIER_LEVELS, "cap": POWER_CAP, "vet": VET_BONUS, "ranks": RANKS, "shapes": [[s["sides"], s["r"]] for s in SHAPES],
             "ncol": NCOL, "ndec": NDEC, "pups": POWERUPS, "putime": PU_TIME, "rocks": [[round(x), round(y), round(r), pts] for x, y, r, pts in ROCKS],
             "cls": [[CLASSES[k]["name"], [[round(b["a"], 3), b["ln"], b["w"], b["y"], b["tz"]] for b in CLASSES[k]["b"]]]
                     for k in CLS_KEYS]}

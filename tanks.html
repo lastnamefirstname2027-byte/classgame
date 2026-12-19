@@ -51,7 +51,7 @@ h3{margin:16px 0 6px;font-size:15px;color:var(--ink)}
 
 <div class="panel" id="menu">
   <h1>Tank Arena</h1>
-  <p>Shoot shapes to level up and pick an upgrade. Power stops at level 10, so everyone stays in the fight: after that, levels earn ranks and power-ups are your edge.</p>
+  <p>Shoot shapes to level up and pick an upgrade. Tanks reach full strength at level 10, so newcomers catch up fast. After that you grow only very slowly, earn ranks, and power-ups are your edge.</p>
   <input id="nm" maxlength="12" placeholder="Your name" autocomplete="off">
   <div class="cust">
     <canvas id="prev" width="208" height="208"></canvas>
@@ -189,7 +189,7 @@ function on(m){
     for(const k of me.nt||[])toast(PU[k][0]+(k?'! '+cfg.putime[cfg.pups[k]]+'s':'!'),PU[k][1]);
     if(me.alive){
       if(was&&was.alive&&me.lv>was.lv){
-        if(me.lv===cfg.cap)toast('Max power reached! Higher levels earn ranks','#3df5c8');
+        if(me.lv===cfg.cap)toast('Full strength! From here you grow very slowly and earn ranks','#3df5c8');
         else if(rankOf(me.lv)!==rankOf(was.lv))toast(rankOf(me.lv)+' rank!',RANKC[rankOf(me.lv)]);
         else toast('Level '+me.lv,'#3df5c8');
       }
@@ -445,7 +445,7 @@ function drawBottom(){
   text('Score: '+fmt(me.xp),W/2,H-72,12,'#fff','center','800');
   bar(x,H-52,w,20,p,'#c79a1e');
   const rkm=rankOf(lv);
-  text('Lvl '+lv+' '+cfg.cls[me.cls][0]+(rkm?'  \u00b7  '+rkm+' rank':'')+(lv>=cfg.cap?'  \u00b7  max power':''),W/2,H-42,13,rkm?RANKC[rkm]:'#fff');
+  text('Lvl '+lv+' '+cfg.cls[me.cls][0]+(rkm?'  \u00b7  '+rkm+' rank':'')+(lv>cfg.cap?'  \u00b7  +'+(Math.round((lv-cfg.cap)*cfg.vet*1000)/10)+'% power':''),W/2,H-42,13,rkm?RANKC[rkm]:'#fff');
   if(me.auto)text('Auto fire: ON (E)',W/2,H-16,12,'#8d89b8','center','700');
 }
 function drawStats(){
