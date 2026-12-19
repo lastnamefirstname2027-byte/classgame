@@ -51,7 +51,7 @@ h3{margin:16px 0 6px;font-size:15px;color:var(--ink)}
 
 <div class="panel" id="menu">
   <h1>Tank Arena</h1>
-  <p>Shoot shapes to level up, pick upgrades, and become the biggest tank in the lab.</p>
+  <p>Shoot shapes to level up and pick an upgrade. Power stops at level 10, so everyone stays in the fight: after that, levels earn ranks and power-ups are your edge.</p>
   <input id="nm" maxlength="12" placeholder="Your name" autocomplete="off">
   <div class="cust">
     <canvas id="prev" width="208" height="208"></canvas>
@@ -100,7 +100,9 @@ const PAL=[['#3db0ff','#2280c0'],['#ff4d6d','#c0304d'],['#3df5a0','#22b073'],['#
   ['#b07cff','#7d4fd0'],['#ff6bd5','#c444a3'],['#3de8f5','#1fa9b3'],['#a8f53d','#76b81f'],['#f2f2ff','#a9a9c4'],
   ['#c8875a','#8f5a35'],['#5a6bff','#3644c4'],['#e040fb','#a41fc0'],['#ffb300','#c07f00']];
 const BOTC=['#6f8f9a','#4a656e'],BOSSC=['#8b1e3f','#f0b429'];
-const PU=[['Heal','#4ee36b'],['Shield','#3de8f5'],['Speed boost','#ffd23d'],['Double damage','#ff4d6d'],['Rapid fire','#ff8a3d']];
+const PU=[['Heal','#4ee36b'],['Shield','#3de8f5'],['Speed boost','#ffd23d'],['Double damage','#ff4d6d'],['Rapid fire','#ff8a3d'],['Overdrive','#c77dff']];
+const RANKC={Bronze:'#d8894a',Silver:'#cfd8ea',Gold:'#ffd23d',Diamond:'#7df9ff'};
+const rankOf=lv=>lv>=40?'Diamond':lv>=30?'Gold':lv>=20?'Silver':lv>=10?'Bronze':'';
 const EMO=['\u{1F600}','\u{1F44D}','\u{1F602}','\u{1F621}','\u{1F631}','GG'];
 const ANN_COL={boss:'#ff5a6e',streak:'#ffd75e',bounty:'#3df5c8'};
 const colOf=c=>c>=0?PAL[c%PAL.length]:c===-2?BOSSC:BOTC;
@@ -186,7 +188,11 @@ function on(m){
     if(me.alive&&me.col>=0&&me.col!==myCol){myCol=me.col;localStorage.setItem('tankCol',myCol);renderCols()}
     for(const k of me.nt||[])toast(PU[k][0]+(k?'! '+cfg.putime[cfg.pups[k]]+'s':'!'),PU[k][1]);
     if(me.alive){
-      if(was&&was.alive&&me.lv>was.lv)toast('Level '+me.lv,'#3df5c8');
+      if(was&&was.alive&&me.lv>was.lv){
+        if(me.lv===cfg.cap)toast('Max power reached! Higher levels earn ranks','#3df5c8');
+        else if(rankOf(me.lv)!==rankOf(was.lv))toast(rankOf(me.lv)+' rank!',RANKC[rankOf(me.lv)]);
+        else toast('Level '+me.lv,'#3df5c8');
+      }
       if(me.ch.length&&!(was&&was.alive&&was.ch.length))toast('Tank upgrade ready! Pick one top-left','#ffd75e');
       if(!$('dead').hidden){$('dead').hidden=true}
     }else if(me.dead&&(!was||was.alive)&&playing){
@@ -359,9 +365,14 @@ function frame(now){
     if(fx&8){ctx.save();ctx.setLineDash([6,8]);ctx.lineDashOffset=-now/30;ctx.strokeStyle=PU[4][1];ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,r+7,0,7);ctx.stroke();ctx.restore()}
     if(fx&1){ctx.save();ctx.setLineDash([r*.9,r*.35]);ctx.lineDashOffset=now/25;ctx.strokeStyle=PU[1][1];ctx.globalAlpha=.85;ctx.lineWidth=5;
       ctx.beginPath();ctx.arc(x,y,r+13,0,7);ctx.stroke();ctx.restore()}
+    if(fx&16){ctx.save();ctx.strokeStyle=PU[5][1];ctx.lineWidth=3;ctx.shadowColor=PU[5][1];ctx.shadowBlur=14;   // overdrive: crackling ring
+      ctx.beginPath();for(let i=0;i<=28;i++){const q=i/28*Math.PI*2,j=r+16+(Math.sin(q*7+now/40)+Math.sin(q*11-now/55))*2.5;ctx.lineTo(x+Math.cos(q)*j,y+Math.sin(q)*j)}
+      ctx.stroke();ctx.restore()}
+    const rk=boss?'':rankOf(t[8]);
+    if(rk)drawRankRing(x,y,r,rk,now);
     let top=y-r-(isMe?14:30);
     if(boss){text('BOSS',x,y-r-24,28,BOSSC[1])}
-    else if(!isMe){text(t[7],x,y-r-22,17,'#eceaff');text('Lv '+t[8],x,y-r-6,11,'#b9b5e6','center','700')}
+    else if(!isMe){text(t[7],x,y-r-22,17,rk?RANKC[rk]:'#eceaff');text(rk?'\u25C6 '+rk+' \u00b7 '+t[8]:'Lv '+t[8],x,y-r-6,11,rk?RANKC[rk]:'#b9b5e6','center','800')}
     if(t[15]>0){text('BOUNTY +'+fmt(t[15]),x,top-6,12,'#ffd75e','center','800');top-=18}
     if(t[16])drawCrown(x,top-10),top-=26;
     if(t[13]){drawBubble(t[13],x,top-14);top-=34}
@@ -397,9 +408,10 @@ function drawLeaderboard(myId){
   text('Leaderboard',x+w/2,y,18,'#eceaff');
   text(online?online+(online===1?' player in the arena':' players in the arena'):'Only bots right now. Jump in!',x+w/2,y+18,11,'#8d89b8','center','700');y+=36;
   const top=lb[0][1]||1;
-  for(const [n,s,id,,col] of lb){
+  for(const [n,s,id,,col,lv] of lb){
     bar(x,y,w,18,Math.max(.08,s/top),colOf(col)[1]);
     if(id===myId){ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect(x-2.5,y-2.5,w+5,23,11);ctx.stroke()}
+    const rkl=rankOf(lv||0);if(rkl){ctx.fillStyle=RANKC[rkl];ctx.beginPath();ctx.moveTo(x+10,y+3);ctx.lineTo(x+16,y+9);ctx.lineTo(x+10,y+15);ctx.lineTo(x+4,y+9);ctx.fill()}
     text(n+' - '+fmt(s),x+w/2,y+9,12,'#fff','center','700');y+=23;
   }
 }
@@ -432,7 +444,8 @@ function drawBottom(){
   bar(x+w*.15,H-80,w*.7,16,1,'#23966f');
   text('Score: '+fmt(me.xp),W/2,H-72,12,'#fff','center','800');
   bar(x,H-52,w,20,p,'#c79a1e');
-  text('Lvl '+lv+' '+cfg.cls[me.cls][0],W/2,H-42,13,'#fff');
+  const rkm=rankOf(lv);
+  text('Lvl '+lv+' '+cfg.cls[me.cls][0]+(rkm?'  \u00b7  '+rkm+' rank':'')+(lv>=cfg.cap?'  \u00b7  max power':''),W/2,H-42,13,rkm?RANKC[rkm]:'#fff');
   if(me.auto)text('Auto fire: ON (E)',W/2,H-16,12,'#8d89b8','center','700');
 }
 function drawStats(){
@@ -499,7 +512,15 @@ function drawPU(kind,x,y,now,scale,alpha){
   else if(kind===1){ctx.moveTo(0,-10);ctx.lineTo(9,-6);ctx.lineTo(7,4);ctx.lineTo(0,10);ctx.lineTo(-7,4);ctx.lineTo(-9,-6);ctx.closePath();ctx.stroke()}
   else if(kind===2){ctx.moveTo(-8,-7);ctx.lineTo(-1,0);ctx.lineTo(-8,7);ctx.moveTo(1,-7);ctx.lineTo(8,0);ctx.lineTo(1,7);ctx.stroke()}
   else if(kind===3){ctx.font='900 15px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('2\u00d7',0,1)}
-  else{for(const dx of [-7,0,7]){ctx.moveTo(dx+3,0);ctx.arc(dx,0,3,0,7)}ctx.fill()}
+  else if(kind===4){for(const dx of [-7,0,7]){ctx.moveTo(dx+3,0);ctx.arc(dx,0,3,0,7)}ctx.fill()}
+  else{ctx.moveTo(-8,1);ctx.lineTo(0,-7);ctx.lineTo(8,1);ctx.moveTo(-8,8);ctx.lineTo(0,0);ctx.lineTo(8,8);ctx.stroke()}
+  ctx.restore();
+}
+function drawRankRing(x,y,r,rk,now){
+  const c=RANKC[rk];ctx.save();ctx.strokeStyle=c;ctx.lineWidth=2.5;ctx.globalAlpha=.9;
+  if(rk==='Diamond'){ctx.setLineDash([8,6]);ctx.lineDashOffset=-now/40;ctx.shadowColor=c;ctx.shadowBlur=10}
+  ctx.beginPath();ctx.arc(x,y,r+5,0,7);ctx.stroke();
+  if(rk==='Gold'||rk==='Diamond'){ctx.setLineDash([]);ctx.lineWidth=1.5;ctx.globalAlpha=.6;ctx.beginPath();ctx.arc(x,y,r+9,0,7);ctx.stroke()}
   ctx.restore();
 }
 function drawCrown(x,y){

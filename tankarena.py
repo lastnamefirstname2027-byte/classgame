@@ -25,15 +25,18 @@ WORLD = 3600                 # arena is WORLD x WORLD
 TICK = 1 / 30
 CELL = 200                   # spatial-hash cell size
 MAX_LEVEL = 40
-TIER_LEVELS = (10, 25)       # level needed for tier 2 and tier 3 classes
+TIER_LEVELS = (10, 25)       # level for the tier-2 class choice (tier 3 is now the Overdrive power-up)
+POWER_CAP = 10               # tanks stop getting stronger here; later levels only earn ranks (looks)
+POINTS_PER_LEVEL = 2         # stat points per level up to the cap: 18 in total
+RANKS = [(40, "Diamond"), (30, "Gold"), (20, "Silver"), (10, "Bronze")]
 STAT_MAX = 7
 BOT_TARGET = 8               # bots fill the arena up to this many tanks
 BASE_RELOAD = .4             # seconds between shots before any Reload upgrades
 BOT_RELOAD, BOT_DAMAGE, BOT_XP = 1.5, .75, .6   # bots shoot slower, hit softer and level up slower
 BOT_TURN = 3.5               # how fast a bot can swing its aim (radians per second)
-POWERUPS = ["heal", "shield", "speed", "damage", "rapid"]
-PU_TIME = {"shield": 6, "speed": 8, "damage": 8, "rapid": 8}   # seconds each effect lasts
-PU_MAX, PU_EVERY = 10, 4.0   # power-ups on the map at once, seconds between new ones
+POWERUPS = ["heal", "shield", "speed", "damage", "rapid", "overdrive"]
+PU_TIME = {"shield": 6, "speed": 8, "damage": 8, "rapid": 8, "overdrive": 12}   # seconds each effect lasts
+PU_MAX, PU_EVERY = 12, 3.5   # power-ups on the map at once, seconds between new ones
 BOSS_FIRST, BOSS_EVERY, BOSS_STAY = 120, 180, 150   # first boss, gap between bosses, time before it leaves
 BOSS_XP = 5000               # shared by everyone who damaged the boss, by how much they dealt
 EMOTES = 6
@@ -186,6 +189,22 @@ def fmt(n):
     return "{:,}".format(int(n))
 
 
+def power_level(level):
+    return min(level, POWER_CAP)
+
+
+def points_for(level):
+    return POINTS_PER_LEVEL * (power_level(level) - 1)
+
+
+def radius_for(level):
+    return 24 * (1 + (power_level(level) - 1) * .012)
+
+
+def rank_of(level):
+    return next((name for lv, name in RANKS if level >= lv), "")
+
+
 def level_for(xp):
     lv = 1
     while lv < MAX_LEVEL and xp >= NEED[lv + 1]:
@@ -278,6 +297,7 @@ class Tank:
         self.aim_err, self.lead_k, self.aim_t = 0.0, .5, 0.0
         self.boss, self.boss_hp, self.dmg_by, self.leave_at = False, 0, {}, 0.0
         self.fx = {}                                           # power-up name -> when it wears off
+        self.od = ""                                           # tank class while Overdrive lasts
         self.notes = []                                        # power-ups picked up, for this player's screen
         self.streak = 0
         self.say, self.say_t, self.emo, self.emo_t = "", 0.0, -1, 0.0
@@ -285,11 +305,15 @@ class Tank:
     def has(self, k):
         return self.fx.get(k, 0) > CLOCK[0]
 
+    def ecls(self):
+        """The class the tank fights as right now (its Overdrive form while that lasts)."""
+        return self.od if self.od and self.has("overdrive") else self.cls
+
     # derived stats
     def max_hp(self):
         if self.boss:
             return self.boss_hp
-        return 50 + 2 * (self.level - 1) + 20 * self.stats[1]
+        return 50 + 2 * (power_level(self.level) - 1) + 20 * self.stats[1]
 
     def body(self):
         if self.boss:
@@ -319,15 +343,15 @@ class Tank:
     def speed(self):
         if self.boss:
             return 115
-        bonus = (1.12 if self.cls == "triangle" else 1) * (1.45 if self.has("speed") else 1)
-        return 285 * (1 + .07 * self.stats[7]) * (1 - .006 * (self.level - 1)) * bonus
+        bonus = (1.12 if self.ecls() == "triangle" else 1) * (1.45 if self.has("speed") else 1)
+        return 285 * (1 + .07 * self.stats[7]) * (1 - .006 * (power_level(self.level) - 1)) * bonus
 
     def fov(self):
-        return CLASSES[self.cls]["fov"] * (1 + .006 * (self.level - 1))
+        return CLASSES[self.ecls()]["fov"] * (1 + .006 * (power_level(self.level) - 1))
 
     def choices(self):
         c = CLASSES[self.cls]
-        if c["up"] and self.level >= TIER_LEVELS[c["tier"] - 1]:
+        if c["tier"] == 1 and self.level >= TIER_LEVELS[0]:        # only the one choice at level 10
             return c["up"]
         return []
 
@@ -336,7 +360,7 @@ class Tank:
         self.level = level_for(self.xp)
         self.mhp = self.max_hp()
         self.hp = min(self.mhp, self.hp + max(0, self.mhp - old))
-        self.r = 24 * (1 + (self.level - 1) * .012)
+        self.r = radius_for(self.level)
 
 
 class Arena:
@@ -386,16 +410,16 @@ class Arena:
     def spawn_tank(self, t, keep=0):
         t.xp = min(int(keep), NEED[15])
         t.level, t.stats, t.cls = level_for(t.xp), [0] * 8, "basic"
-        t.points = t.level - 1
+        t.points = points_for(t.level)
         t.mhp = t.hp = t.max_hp()
-        t.r = 24 * (1 + (t.level - 1) * .012)
+        t.r = radius_for(t.level)
         t.x, t.y = self.safe_spot()
         t.vx = t.vy = 0.0
         t.reload = [0.0] * len(CLASSES["basic"]["b"])
         t.alive, t.inv, t.kills, t.born = True, SPAWN_SHIELD, 0, self.now
         t.last_hit, t.killer, t.dead_info = self.now - 99, "", None
         t.fire = False
-        t.fx, t.notes, t.streak, t.say, t.emo = {}, [], 0, "", -1
+        t.fx, t.notes, t.streak, t.say, t.emo, t.od = {}, [], 0, "", -1, ""
         if t.bot:
             t.prio = random.choice([[5, 4, 6, 3, 7, 1, 0, 2], [6, 5, 4, 3, 1, 7, 0, 2], [2, 1, 7, 0, 5, 4, 6, 3],
                                     [5, 6, 4, 7, 3, 1, 0, 2]])
@@ -415,6 +439,12 @@ class Arena:
             t.hp = t.mhp
         else:
             t.fx[name] = self.now + PU_TIME[name]
+        if name == "overdrive":                  # evolve to a tier-3 form of your tank for a while
+            ups = CLASSES[t.cls]["up"]
+            if CLASSES[t.cls]["tier"] == 2:
+                t.od = random.choice(ups)
+            else:
+                t.od = random.choice([k for k in CLASSES if CLASSES[k]["tier"] == 3])
         t.notes.append(p.k)
         p.k = -1
 
@@ -468,7 +498,9 @@ class Arena:
         old = t.level
         t.xp = min(t.xp + int(n * (BOT_XP if t.weak else 1)), 10 ** 7)
         t.set_level()
-        t.points += t.level - old
+        t.points += points_for(t.level) - points_for(old)
+        if not t.bot and rank_of(t.level) != rank_of(old) and t.level >= 20:
+            announce("%s reached %s rank!" % (t.name, rank_of(t.level)), "streak")
 
     def upgrade_stat(self, t, i):
         if t.alive and 0 <= i < 8 and t.points > 0 and t.stats[i] < STAT_MAX:
@@ -753,7 +785,7 @@ class Arena:
         self.lead_id = ld.id if ld else 0
 
     def shoot(self, t, dt):
-        cls = CLASSES[t.cls]
+        cls = CLASSES[t.ecls()]
         firing = t.fire or t.auto
         base = t.reload_time()
         for i, br in enumerate(cls["b"]):
@@ -944,9 +976,9 @@ class Arena:
                     if b.hp > 0:
                         bu.append([b.id, int(b.x), int(b.y), int(b.r), b.owner, b.col])
         now = self.now
-        tk = [[o.id, int(o.x), int(o.y), round(o.a, 2), round(o.r, 1), CLS_INDEX[o.cls],
+        tk = [[o.id, int(o.x), int(o.y), round(o.a, 2), round(o.r, 1), CLS_INDEX[o.ecls()],
                int(100 * max(o.hp, 0) / o.mhp), o.name, o.level, 1 if o.inv > 0 else 0, o.col, o.dec,
-               sum(1 << i for i, k in enumerate(("shield", "speed", "damage", "rapid")) if o.fx.get(k, 0) > now),
+               sum(1 << i for i, k in enumerate(("shield", "speed", "damage", "rapid", "overdrive")) if o.fx.get(k, 0) > now),
                o.say if o.say_t > now else "", o.emo if o.emo_t > now else -1, self.bounty(o),
                1 if o.id == self.lead_id else 0]
               for o in self.tanks if o.alive and x0 < o.x < x1 and y0 < o.y < y1]
@@ -954,7 +986,7 @@ class Arena:
         msg = {"t": "s", "v": [int(cx), int(cy), int(hh)], "k": tk, "h": sh, "b": bu, "u": pu}
         if t is not None:
             msg["me"] = {"id": t.id, "alive": t.alive, "xp": int(t.xp), "lv": t.level, "pts": t.points,
-                         "st": t.stats, "cls": CLS_INDEX[t.cls], "ch": [CLS_INDEX[k] for k in t.choices()],
+                         "st": t.stats, "cls": CLS_INDEX[t.ecls()], "ch": [CLS_INDEX[k] for k in t.choices()],
                          "hp": int(t.hp), "mhp": int(t.mhp), "kills": t.kills, "auto": t.auto,
                          "x": int(t.x), "y": int(t.y), "dead": t.dead_info, "col": t.col, "dec": t.dec,
                          "fx": [[k, round(v - now, 1)] for k, v in t.fx.items() if v > now],
@@ -963,7 +995,7 @@ class Arena:
         if tick % 10 == 0:
             ranked = sorted((o for o in self.tanks if o.alive and not o.boss), key=lambda o: -o.xp)
             ld = ranked[0] if ranked else None
-            msg["lb"] = [[o.name, int(o.xp), o.id, CLS_INDEX[o.cls], o.col] for o in ranked[:10]]
+            msg["lb"] = [[o.name, int(o.xp), o.id, CLS_INDEX[o.cls], o.col, o.level] for o in ranked[:10]]
             msg["tk"] = sorted({o.col for o in self.tanks if not o.bot and o is not t})
             msg["ld"] = [int(ld.x), int(ld.y), ld.id] if ld else None
             msg["n"] = sum(1 for o in self.tanks if not o.bot)
@@ -1077,7 +1109,7 @@ def drop(c):
 
 def config():
     return {"t": "cfg", "world": WORLD, "need": NEED, "stats": STAT_NAMES, "smax": STAT_MAX,
-            "tiers": TIER_LEVELS, "shapes": [[s["sides"], s["r"]] for s in SHAPES],
+            "tiers": TIER_LEVELS, "cap": POWER_CAP, "ranks": RANKS, "shapes": [[s["sides"], s["r"]] for s in SHAPES],
             "ncol": NCOL, "ndec": NDEC, "pups": POWERUPS, "putime": PU_TIME, "rocks": [[round(x), round(y), round(r), pts] for x, y, r, pts in ROCKS],
             "cls": [[CLASSES[k]["name"], [[round(b["a"], 3), b["ln"], b["w"], b["y"], b["tz"]] for b in CLASSES[k]["b"]]]
                     for k in CLS_KEYS]}
