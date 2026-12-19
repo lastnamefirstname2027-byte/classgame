@@ -91,6 +91,67 @@ CLASSES = {
 CLS_KEYS = list(CLASSES)
 CLS_INDEX = {k: i for i, k in enumerate(CLS_KEYS)}
 
+NCOL, NDEC = 14, 6           # player colours and body decals to choose from (bots use colour -1)
+ROCK_COUNT = 24
+
+
+def make_rocks():
+    """Fixed stones to hide behind. Same layout every time the server starts."""
+    rng = random.Random(20261219)
+    rocks, tries = [], 0
+    while len(rocks) < ROCK_COUNT and tries < 5000:
+        tries += 1
+        r = rng.uniform(55, 120)
+        x, y = rng.uniform(r + 200, WORLD - r - 200), rng.uniform(r + 200, WORLD - r - 200)
+        if math.hypot(x - WORLD / 2, y - WORLD / 2) < 320 + r:          # keep the pentagon nest open
+            continue
+        if any(math.hypot(x - a, y - b) < r + rr + 220 for a, b, rr, _ in rocks):
+            continue
+        n, pts = rng.randint(7, 10), []
+        for i in range(n):
+            ang = 2 * math.pi * i / n + rng.uniform(-.2, .2)
+            d = r * rng.uniform(.9, 1.1)
+            pts += [round(x + math.cos(ang) * d, 1), round(y + math.sin(ang) * d, 1)]
+        rocks.append((x, y, r, pts))
+    return rocks
+
+
+ROCKS = make_rocks()
+ROCK_GRID = {}
+for _rk in ROCKS:
+    _m = _rk[2] + 160
+    for _gx in range(int((_rk[0] - _m) // CELL), int((_rk[0] + _m) // CELL) + 1):
+        for _gy in range(int((_rk[1] - _m) // CELL), int((_rk[1] + _m) // CELL) + 1):
+            ROCK_GRID.setdefault((_gx, _gy), []).append(_rk)
+
+
+def rocks_near(x, y):
+    return ROCK_GRID.get((int(x // CELL), int(y // CELL)), ())
+
+
+def in_rock(x, y, pad):
+    return any((x - a) ** 2 + (y - b) ** 2 < (r + pad) ** 2 for a, b, r, _ in rocks_near(x, y))
+
+
+def push_out(o, rad, bounce=False):
+    """Move a tank or shape out of any stone it overlaps and stop it moving into the stone."""
+    for a, b, r, _ in rocks_near(o.x, o.y):
+        dx, dy = o.x - a, o.y - b
+        md = r + rad
+        d2 = dx * dx + dy * dy
+        if d2 < md * md:
+            d = math.sqrt(d2) or .01
+            nx, ny = dx / d, dy / d
+            o.x, o.y = a + nx * md, b + ny * md
+            vn = o.vx * nx + o.vy * ny
+            if vn < 0:
+                o.vx -= vn * nx
+                o.vy -= vn * ny
+            if bounce and o.dx * nx + o.dy * ny < 0:          # drifting shapes bounce off
+                dn = o.dx * nx + o.dy * ny
+                o.dx -= 2 * dn * nx
+                o.dy -= 2 * dn * ny
+
 LOCK = threading.RLock()
 CLIENTS = set()
 EVENTS = []                  # kill feed entries waiting to be broadcast
@@ -155,13 +216,14 @@ class Shape:
 
 
 class Bullet:
-    __slots__ = ("id", "owner", "x", "y", "vx", "vy", "r", "dmg", "hp", "life", "hit")
+    __slots__ = ("id", "owner", "x", "y", "vx", "vy", "r", "dmg", "hp", "life", "hit", "col")
 
-    def __init__(self, owner, x, y, vx, vy, r, dmg, hp, life):
+    def __init__(self, owner, x, y, vx, vy, r, dmg, hp, life, col):
         self.id, self.owner = nid(), owner
         self.x, self.y, self.vx, self.vy = x, y, vx, vy
         self.r, self.dmg, self.hp, self.life = r, dmg, hp, life
         self.hit = []
+        self.col = col
 
 
 class Tank:
@@ -180,6 +242,7 @@ class Tank:
         self.reload = [0.0]
         self.last_hit, self.inv, self.kills, self.born, self.died = 0.0, 0.0, 0, 0.0, 0.0
         self.killer = ""
+        self.col, self.dec = -1, 0                             # bots stay colour -1
         self.dead_info = None
         self.prio, self.strafe, self.strafe_t = [], 1, 0.0     # bot brain
         self.grudge, self.grudge_t = 0, -99.0                  # who hit this tank last
@@ -207,7 +270,7 @@ class Tank:
 
     def speed(self):
         bonus = 1.12 if self.cls == "triangle" else 1
-        return 250 * (1 + .07 * self.stats[7]) * (1 - .006 * (self.level - 1)) * bonus
+        return 285 * (1 + .07 * self.stats[7]) * (1 - .006 * (self.level - 1)) * bonus
 
     def fov(self):
         return CLASSES[self.cls]["fov"] * (1 + .006 * (self.level - 1))
@@ -241,7 +304,7 @@ class Arena:
 
     # ---------- spawning ----------
     def spawn_shape(self, k):
-        for _ in range(8):
+        for _ in range(20):
             if k == 3:
                 x, y = WORLD / 2 + random.uniform(-150, 150), WORLD / 2 + random.uniform(-150, 150)
             elif k == 2 and random.random() < .7:                  # pentagon nest in the middle
@@ -249,14 +312,18 @@ class Arena:
                 x, y = WORLD / 2 + math.cos(a) * d, WORLD / 2 + math.sin(a) * d
             else:
                 x, y = random.uniform(80, WORLD - 80), random.uniform(80, WORLD - 80)
+            if in_rock(x, y, SHAPES[k]["r"] + 15):
+                continue
             if all((t.x - x) ** 2 + (t.y - y) ** 2 > 350 ** 2 for t in self.tanks if t.alive):
-                break
-        self.shapes.append(Shape(k, x, y))
+                self.shapes.append(Shape(k, x, y))
+                return                                   # no good spot: try again next tick
 
     def safe_spot(self):
         best, bd = (WORLD / 2, WORLD / 2), -1
         for _ in range(25):
             x, y = random.uniform(250, WORLD - 250), random.uniform(250, WORLD - 250)
+            if in_rock(x, y, 60):
+                continue
             d = min([(t.x - x) ** 2 + (t.y - y) ** 2 for t in self.tanks if t.alive] or [1e12])
             if d > bd:
                 best, bd = (x, y), d
@@ -354,6 +421,7 @@ class Arena:
             t.vy += (t.my * sp - t.vy) * k
             t.x = min(max(t.x + t.vx * dt, t.r), WORLD - t.r)
             t.y = min(max(t.y + t.vy * dt, t.r), WORLD - t.r)
+            push_out(t, t.r)
             if t.inv > 0:
                 t.inv -= dt
             rate = t.mhp * (.004 + .004 * t.stats[0]) * (5 if now - t.last_hit > 8 else 1)
@@ -366,7 +434,8 @@ class Arena:
             b.life -= dt
             b.x += b.vx * dt
             b.y += b.vy * dt
-            if b.life > 0 and b.hp > 0 and -50 < b.x < WORLD + 50 and -50 < b.y < WORLD + 50:
+            if b.life > 0 and b.hp > 0 and -50 < b.x < WORLD + 50 and -50 < b.y < WORLD + 50 \
+                    and not in_rock(b.x, b.y, b.r):
                 live.append(b)
         self.bullets = live
 
@@ -383,6 +452,7 @@ class Arena:
                 s.dx, s.x = -s.dx, min(max(s.x, r), WORLD - r)
             if s.y < r or s.y > WORLD - r:
                 s.dy, s.y = -s.dy, min(max(s.y, r), WORLD - r)
+            push_out(s, r, bounce=True)
 
         # spatial hashes
         sg, bg = {}, {}
@@ -511,6 +581,11 @@ class Arena:
                     self.hurt(b, da, a)
                     self.hurt(a, db, b)
 
+        # shoves from ramming must not leave anything inside a stone
+        for t in tanks:
+            if t.alive:
+                push_out(t, t.r)
+
         # clean up and refill
         self.shapes = [s for s in self.shapes if s.hp > 0]
         self.bullets = [b for b in self.bullets if b.hp > 0]
@@ -551,7 +626,7 @@ class Arena:
             spd = t.bspeed() * br["sp"]
             r = br["w"] * t.r * .5 * (1.25 if br["tz"] else 1)
             self.bullets.append(Bullet(t.id, x, y, ca * spd + t.vx * .2, sa * spd + t.vy * .2, r,
-                                       t.bdmg() * br["dm"], t.bpen() * br["pn"], 1.6 * br["life"]))
+                                       t.bdmg() * br["dm"], t.bpen() * br["pn"], 1.6 * br["life"], t.col))
             t.vx -= ca * br["rc"] * 9
             t.vy -= sa * br["rc"] * 9
             t.inv = 0                                  # shooting ends spawn protection
@@ -632,6 +707,16 @@ class Arena:
             t.fire = aimed and d < (900 if mode != "farm" else 600)
         else:
             mx, my = (WORLD / 2 - t.x), (WORLD / 2 - t.y)
+        n = math.hypot(mx, my)
+        if n > 0:                                     # steer around stones in the way
+            mx, my = mx / n, my / n
+            for a, b, r, _ in rocks_near(t.x, t.y):
+                dx, dy = a - t.x, b - t.y
+                if dx * mx + dy * my > 0 and math.hypot(dx, dy) < r + t.r + 140:
+                    side = dx * -my + dy * mx              # which side of our path the stone is on
+                    if abs(side) < r + t.r + 25:
+                        sgn = -1 if side > 0 else 1
+                        mx, my = mx + -my * sgn * 1.6, my + mx * sgn * 1.6
         m = 200
         if t.x < m:
             mx += 1
@@ -671,20 +756,21 @@ class Arena:
                                    int(100 * s.hp / SHAPES[s.k]["hp"])])
                 for b in self.bgrid.get((gx, gy), ()):
                     if b.hp > 0:
-                        bu.append([b.id, int(b.x), int(b.y), int(b.r), b.owner])
+                        bu.append([b.id, int(b.x), int(b.y), int(b.r), b.owner, b.col])
         tk = [[o.id, int(o.x), int(o.y), round(o.a, 2), round(o.r, 1), CLS_INDEX[o.cls],
-               int(100 * max(o.hp, 0) / o.mhp), o.name, o.level, 1 if o.inv > 0 else 0]
+               int(100 * max(o.hp, 0) / o.mhp), o.name, o.level, 1 if o.inv > 0 else 0, o.col, o.dec]
               for o in self.tanks if o.alive and x0 < o.x < x1 and y0 < o.y < y1]
         msg = {"t": "s", "v": [int(cx), int(cy), int(hh)], "k": tk, "h": sh, "b": bu}
         if t is not None:
             msg["me"] = {"id": t.id, "alive": t.alive, "xp": int(t.xp), "lv": t.level, "pts": t.points,
                          "st": t.stats, "cls": CLS_INDEX[t.cls], "ch": [CLS_INDEX[k] for k in t.choices()],
                          "hp": int(t.hp), "mhp": int(t.mhp), "kills": t.kills, "auto": t.auto,
-                         "x": int(t.x), "y": int(t.y), "dead": t.dead_info}
+                         "x": int(t.x), "y": int(t.y), "dead": t.dead_info, "col": t.col, "dec": t.dec}
         if tick % 10 == 0:
             ranked = sorted((o for o in self.tanks if o.alive), key=lambda o: -o.xp)
             ld = ranked[0] if ranked else None
-            msg["lb"] = [[o.name, int(o.xp), o.id, CLS_INDEX[o.cls]] for o in ranked[:10]]
+            msg["lb"] = [[o.name, int(o.xp), o.id, CLS_INDEX[o.cls], o.col] for o in ranked[:10]]
+            msg["tk"] = sorted({o.col for o in self.tanks if not o.bot and o is not t})
             msg["ld"] = [int(ld.x), int(ld.y), ld.id] if ld else None
             msg["n"] = sum(1 for o in self.tanks if not o.bot)
         return msg
@@ -724,11 +810,13 @@ def handle(c, m):
             p = c.p
             if p is None:
                 p = c.p = Tank(name, c)
+                pick_look(p, m)
                 ARENA.spawn_tank(p)
                 ARENA.balance_bots()
             elif not p.alive and ARENA.now - p.died > 1:
                 keep = p.xp * RESPAWN_KEEP
                 p.name = name
+                pick_look(p, m)
                 ARENA.spawn_tank(p, keep)
         elif c.p is not None and c.p.alive:
             p = c.p
@@ -748,6 +836,21 @@ def handle(c, m):
                 ARENA.upgrade_class(p, CLS_KEYS[int(m.get("c", 0)) % len(CLS_KEYS)])
 
 
+def pick_look(p, m):
+    """Each player gets their chosen colour unless another player already has it."""
+    try:
+        want, dec = int(m.get("col", 0)), int(m.get("dec", 0))
+    except (TypeError, ValueError):
+        want, dec = 0, 0
+    p.dec = dec if 0 <= dec < NDEC else 0
+    taken = {o.col for o in ARENA.tanks if not o.bot and o is not p}
+    if 0 <= want < NCOL and want not in taken:
+        p.col = want
+    else:
+        free = [i for i in range(NCOL) if i not in taken]
+        p.col = free[0] if free else want % NCOL
+
+
 def drop(c):
     p = c.p
     if p is not None:
@@ -762,6 +865,7 @@ def drop(c):
 def config():
     return {"t": "cfg", "world": WORLD, "need": NEED, "stats": STAT_NAMES, "smax": STAT_MAX,
             "tiers": TIER_LEVELS, "shapes": [[s["sides"], s["r"]] for s in SHAPES],
+            "ncol": NCOL, "ndec": NDEC, "rocks": [[round(x), round(y), round(r), pts] for x, y, r, pts in ROCKS],
             "cls": [[CLASSES[k]["name"], [[round(b["a"], 3), b["ln"], b["w"], b["y"], b["tz"]] for b in CLASSES[k]["b"]]]
                     for k in CLS_KEYS]}
 

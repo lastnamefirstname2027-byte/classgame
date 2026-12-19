@@ -33,6 +33,16 @@ h3{margin:16px 0 6px;font-size:15px;color:var(--ink)}
 .stats span{font-size:12px;color:var(--mute)}
 #by{color:var(--hot)}
 .small{background:none;border:0;color:var(--mute);font-size:14px;text-decoration:underline;padding:6px}
+.cust{display:flex;gap:14px;align-items:center;margin:14px 0 2px;text-align:left}
+#prev{width:104px;height:104px;flex:none;background:#14132e;border:1px solid var(--line);border-radius:14px}
+.lab{font-size:12px;font-weight:700;color:var(--mute);margin:0 0 5px}
+#cols,#decs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+#cols button{width:22px;height:22px;padding:0;border-radius:50%;border:2px solid transparent}
+#cols button.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+#cols button:disabled{opacity:.25;cursor:not-allowed;background-image:linear-gradient(45deg,transparent 45%,#fff 45%,#fff 55%,transparent 55%)!important}
+#decs button{width:34px;height:34px;padding:0;background:#070614;border:1px solid var(--line);border-radius:9px}
+#decs button.on{border-color:#fff}
+#decs canvas{display:block;width:32px;height:32px}
 </style>
 </head>
 <body>
@@ -42,6 +52,13 @@ h3{margin:16px 0 6px;font-size:15px;color:var(--ink)}
   <h1>Tank Arena</h1>
   <p>Shoot shapes to level up, pick upgrades, and become the biggest tank in the lab.</p>
   <input id="nm" maxlength="12" placeholder="Your name" autocomplete="off">
+  <div class="cust">
+    <canvas id="prev" width="208" height="208"></canvas>
+    <div>
+      <div class="lab">Colour (one per player)</div><div id="cols"></div>
+      <div class="lab">Decal</div><div id="decs"></div>
+    </div>
+  </div>
   <button class="go" id="play" type="button">Play</button>
   <div id="err" style="color:var(--hot);font-size:14px;min-height:18px"></div>
   <p class="keys"><b>WASD</b> move &middot; <b>mouse</b> aim &middot; <b>click / Space</b> shoot &middot; <b>E</b> auto-fire &middot; <b>1&ndash;8</b> upgrade stats</p>
@@ -60,7 +77,7 @@ h3{margin:16px 0 6px;font-size:15px;color:var(--ink)}
   </div>
   <p id="dKeep"></p>
   <button class="go" id="again" type="button">Respawn (Enter)</button>
-  <button class="small" id="tomenu" type="button">Change name</button>
+  <button class="small" id="tomenu" type="button">Customise tank</button>
 </div>
 
 <script>
@@ -75,7 +92,13 @@ const cam={x:1800,y:1800,hh:560,init:false};
 let feed=[],toasts=[],ghosts=[],hud=[];
 const flash=new Map();
 
-const ME=['#3db0ff','#2280c0'],ENEMY=['#ff4d6d','#c0304d'],BARREL=['#a3a2b8','#6f6e86'];
+const BARREL=['#a3a2b8','#6f6e86'];
+const PAL=[['#3db0ff','#2280c0'],['#ff4d6d','#c0304d'],['#3df5a0','#22b073'],['#ffd23d','#c49b14'],['#ff8a3d','#c4611f'],
+  ['#b07cff','#7d4fd0'],['#ff6bd5','#c444a3'],['#3de8f5','#1fa9b3'],['#a8f53d','#76b81f'],['#f2f2ff','#a9a9c4'],
+  ['#c8875a','#8f5a35'],['#5a6bff','#3644c4'],['#e040fb','#a41fc0'],['#ffb300','#c07f00']];
+const BOTC=['#6f8f9a','#4a656e'];
+const colOf=c=>c>=0?PAL[c%PAL.length]:BOTC;
+let myCol=+(localStorage.getItem('tankCol')||Math.floor(Math.random()*PAL.length)),myDec=+(localStorage.getItem('tankDec')||0),taken=[];
 const SHAPE_COL=[['#ffd75e','#c7a33a'],['#ff7a5c','#c4553c'],['#8a8cff','#5d5fd0'],['#8a8cff','#5d5fd0']];
 const STAT_COL=['#e8b18a','#e666ea','#9466ea','#6690ea','#e7d063','#ea6666','#92ea66','#66eae6'];
 const lerp=(a,b,f)=>a+(b-a)*f;
@@ -107,7 +130,7 @@ function play(){
   if(!ws||ws.readyState!==1){$('err').textContent='Connecting to the server... try again in a second.';return}
   myName=(n||'TANK').replace(/[^\w \-]/g,'').trim().toUpperCase().slice(0,12)||'TANK';
   localStorage.setItem('tankName',n);
-  send({t:'play',name:n});playing=true;
+  send({t:'play',name:n,col:myCol,dec:myDec});playing=true;
   $('menu').hidden=true;$('dead').hidden=true;clearTimeout(deadTimer);cv.focus();
 }
 function showMenu(){$('menu').hidden=false;$('dead').hidden=true;loadBest()}
@@ -144,13 +167,14 @@ function on(m){
     for(const [id,a] of prev.K){const c=m.K.get(id);if(c&&c[6]<a[6])flash.set(id,now)}
   }
   if(ghosts.length>300)ghosts.splice(0,ghosts.length-300);
-  if(m.lb){lb=m.lb;ld=m.ld;online=m.n}
+  if(m.lb){lb=m.lb;ld=m.ld;online=m.n;taken=m.tk||[];renderCols()}
   if(m.ev)for(const [k,v] of m.ev){
     feed.push({k,v,t:now});if(feed.length>5)feed.shift();
     if(playing&&k===myName&&v!==myName)toast('You destroyed '+v,'#ffd75e');
   }
   if(m.me){
     const was=me;me=m.me;
+    if(me.alive&&me.col>=0&&me.col!==myCol){myCol=me.col;localStorage.setItem('tankCol',myCol);renderCols()}
     if(me.alive){
       if(was&&was.alive&&me.lv>was.lv)toast('Level '+me.lv,'#3df5c8');
       if(me.ch.length&&!(was&&was.alive&&was.ch.length))toast('Tank upgrade ready! Pick one top-left','#ffd75e');
@@ -210,7 +234,18 @@ function drawShape(k,x,y,rot,lit){
   if(lit){ctx.fillStyle='rgba(255,255,255,.55)';ctx.fill()}
   ctx.restore();
 }
-function drawTank(g,x,y,r,a,ci,col,lit){
+function decal(g,r,d,c){
+  if(!d)return;
+  g.save();g.beginPath();g.arc(0,0,r*.92,0,7);g.clip();
+  g.fillStyle=g.strokeStyle=c;g.lineWidth=Math.max(1.5,r*.14);g.beginPath();
+  if(d===1)g.arc(0,0,r*.52,0,7),g.stroke();
+  else if(d===2){for(let i=0;i<10;i++){const q=i*Math.PI/5-Math.PI/2,R=i%2?r*.24:r*.58;g.lineTo(Math.cos(q)*R,Math.sin(q)*R)}g.fill()}
+  else if(d===3){g.fillRect(-r,-r*.5,2*r,r*.24);g.fillRect(-r,r*.26,2*r,r*.24)}
+  else if(d===4){for(let i=0;i<3;i++){const q=i*2*Math.PI/3-Math.PI/2;g.moveTo(Math.cos(q)*r*.42+r*.16,Math.sin(q)*r*.42);g.arc(Math.cos(q)*r*.42,Math.sin(q)*r*.42,r*.16,0,7)}g.fill()}
+  else if(d===5){g.fillRect(-r*.13,-r,r*.26,2*r);g.fillRect(-r,-r*.13,2*r,r*.26)}
+  g.restore();
+}
+function drawTank(g,x,y,r,a,ci,col,lit,dec){
   const bs=cfg.cls[ci][1];
   g.save();g.translate(x,y);g.rotate(a);g.lineJoin='round';g.lineWidth=Math.max(2,r*.13);
   g.fillStyle=BARREL[0];g.strokeStyle=BARREL[1];
@@ -221,7 +256,8 @@ function drawTank(g,x,y,r,a,ci,col,lit){
     g.fill();g.stroke();g.restore();
   }
   g.beginPath();g.arc(0,0,r,0,7);g.fillStyle=col[0];g.fill();g.strokeStyle=col[1];g.stroke();
-  if(lit){g.fillStyle='rgba(255,255,255,.5)';g.fill()}
+  decal(g,r,dec||0,col[1]);
+  if(lit){g.beginPath();g.arc(0,0,r,0,7);g.fillStyle='rgba(255,255,255,.5)';g.fill()}
   g.restore();
 }
 function bar(x,y,w,h,p,col){
@@ -272,9 +308,17 @@ function frame(now){
   }
   // bullets
   for(const b of cur.b){
-    const p=P('Bm',b[0],b);const c=b[4]===myId?ME:ENEMY;
+    const p=P('Bm',b[0],b);const c=colOf(b[5]);
     ctx.beginPath();ctx.arc(lerp(p[1],b[1],f),lerp(p[2],b[2],f),b[3],0,7);
     ctx.fillStyle=c[0];ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle=c[1];ctx.stroke();
+  }
+  // stones
+  for(const [rx,ry,rr,pts] of cfg.rocks){
+    if(rx+rr<vx0||rx-rr>vx1||ry+rr<vy0||ry-rr>vy1)continue;
+    ctx.beginPath();for(let i=0;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);ctx.closePath();
+    ctx.fillStyle='#3b3954';ctx.fill();ctx.lineWidth=6;ctx.strokeStyle='#26243a';ctx.stroke();
+    ctx.beginPath();for(let i=0;i<pts.length;i+=2)ctx.lineTo(rx+(pts[i]-rx)*.55-rr*.12,ry+(pts[i+1]-ry)*.55-rr*.14);ctx.closePath();
+    ctx.fillStyle='#4a4866';ctx.fill();
   }
   // tanks
   const aim=Math.atan2(mouse.y-H/2,mouse.x-W/2);
@@ -282,7 +326,7 @@ function frame(now){
     const p=P('K',t[0],t),x=lerp(p[1],t[1],f),y=lerp(p[2],t[2],f),isMe=t[0]===myId;
     const a=isMe&&playing?aim:lerpA(p[3],t[3],f);
     ctx.globalAlpha=t[9]?.5+.3*Math.sin(now/90):1;
-    drawTank(ctx,x,y,t[4],a,t[5],isMe?ME:ENEMY,now-(flash.get(t[0])||0)<90);
+    drawTank(ctx,x,y,t[4],a,t[5],colOf(t[10]),now-(flash.get(t[0])||0)<90,t[11]);
     ctx.globalAlpha=1;
     if(!isMe){text(t[7],x,y-t[4]-22,17,'#eceaff');text('Lv '+t[8],x,y-t[4]-6,11,'#b9b5e6','center','700')}
     if(t[6]<100)bar(x-t[4],y+t[4]+12,2*t[4],6,t[6]/100,t[6]>35?'#7ee08a':'#ff6b6b');
@@ -292,8 +336,8 @@ function frame(now){
   for(const g of ghosts){
     const k=(now-g.t)/200;ctx.globalAlpha=1-k;
     if(g.k==='h'){ctx.save();ctx.translate(g.a[2],g.a[3]);ctx.scale(1+k*.6,1+k*.6);drawShape(g.a[1],0,0,g.a[4],false);ctx.restore()}
-    else if(g.k==='b'){const c=g.a[4]===myId?ME:ENEMY;ctx.beginPath();ctx.arc(g.a[1],g.a[2],g.a[3]*(1+k*.8),0,7);ctx.fillStyle=c[0];ctx.fill()}
-    else drawTank(ctx,g.a[1],g.a[2],g.a[4]*(1+k*.6),g.a[3],g.a[5],g.a[0]===myId?ME:ENEMY,false);
+    else if(g.k==='b'){const c=colOf(g.a[5]);ctx.beginPath();ctx.arc(g.a[1],g.a[2],g.a[3]*(1+k*.8),0,7);ctx.fillStyle=c[0];ctx.fill()}
+    else drawTank(ctx,g.a[1],g.a[2],g.a[4]*(1+k*.6),g.a[3],g.a[5],colOf(g.a[10]),false,g.a[11]);
   }
   ctx.globalAlpha=1;
 
@@ -311,8 +355,9 @@ function drawLeaderboard(myId){
   text('Leaderboard',x+w/2,y,18,'#eceaff');
   text(online?online+(online===1?' player in the arena':' players in the arena'):'Only bots right now. Jump in!',x+w/2,y+18,11,'#8d89b8','center','700');y+=36;
   const top=lb[0][1]||1;
-  for(const [n,s,id] of lb){
-    bar(x,y,w,18,Math.max(.08,s/top),id===myId?'#2a8fd6':'#23966f');
+  for(const [n,s,id,,col] of lb){
+    bar(x,y,w,18,Math.max(.08,s/top),colOf(col)[1]);
+    if(id===myId){ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect(x-2.5,y-2.5,w+5,23,11);ctx.stroke()}
     text(n+' - '+fmt(s),x+w/2,y+9,12,'#fff','center','700');y+=23;
   }
 }
@@ -372,7 +417,7 @@ function drawChoices(now){
     ctx.fillStyle=['#3d8bff','#ff8a3d','#3df5a0','#b07cff'][i%4];ctx.globalAlpha=.85;
     ctx.beginPath();ctx.roundRect(x,y,s,s,14);ctx.fill();ctx.globalAlpha=1;
     ctx.lineWidth=2+pulse*2;ctx.strokeStyle='rgba(255,255,255,.6)';ctx.stroke();
-    const g=icon.getContext('2d');g.clearRect(0,0,96,96);drawTank(g,48,44,16,-Math.PI/4,ci,ME,false);
+    const g=icon.getContext('2d');g.clearRect(0,0,96,96);drawTank(g,48,44,16,-Math.PI/4,ci,colOf(me.col),false,me.dec);
     ctx.drawImage(icon,x,y,s,s);
     text(cfg.cls[ci][0],x+s/2,y+s-12,12,'#fff','center','800');
     hud.push({x,y,w:s,h:s,fn:()=>send({t:'cls',c:ci})});
@@ -386,10 +431,35 @@ function drawMinimap(vx0,vx1,vy0,vy1){
   ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=1;
   ctx.strokeRect(x+Math.max(0,vx0*k),y+Math.max(0,vy0*k),(Math.min(cfg.world,vx1)-Math.max(0,vx0))*k,(Math.min(cfg.world,vy1)-Math.max(0,vy0))*k);
   if(ld&&ld[2]!==me.id){ctx.fillStyle='#ffd75e';ctx.beginPath();ctx.arc(x+ld[0]*k,y+ld[1]*k,4,0,7);ctx.fill()}
-  ctx.fillStyle=ME[0];ctx.beginPath();ctx.arc(x+me.x*k,y+me.y*k,4.5,0,7);ctx.fill();
+  ctx.fillStyle='rgba(120,118,150,.55)';
+  for(const [rx,ry,rr] of cfg.rocks){ctx.beginPath();ctx.arc(x+rx*k,y+ry*k,Math.max(1.5,rr*k),0,7);ctx.fill()}
+  ctx.fillStyle=colOf(me.col)[0];ctx.beginPath();ctx.arc(x+me.x*k,y+me.y*k,4.5,0,7);ctx.fill();
   if(ld&&ld[2]!==me.id)text('\u2605 leader',x+s-4,y-10,11,'#ffd75e','right','700');
 }
 
+// ---------- tank customiser ----------
+function renderCols(){
+  const box=$('cols');
+  if(!box.children.length)PAL.forEach((c,i)=>{const b=document.createElement('button');b.type='button';b.style.background=c[0];
+    b.title='Colour '+(i+1);b.onclick=()=>{myCol=i;localStorage.setItem('tankCol',i);renderCols()};box.appendChild(b)});
+  if(taken.includes(myCol)){const free=PAL.map((_,i)=>i).find(i=>!taken.includes(i));if(free!==undefined)myCol=free}
+  [...box.children].forEach((b,i)=>{b.classList.toggle('on',i===myCol);b.disabled=taken.includes(i);b.title=b.disabled?'Taken by another player':''});
+  [...$('decs').children].forEach((b,i)=>b.classList.toggle('on',i===myDec));
+}
+['Plain','Ring','Star','Stripes','Dots','Cross'].forEach((name,i)=>{
+  const b=document.createElement('button');b.type='button';b.title=name;
+  const c=document.createElement('canvas');c.width=c.height=64;b.appendChild(c);
+  b.onclick=()=>{myDec=i;localStorage.setItem('tankDec',i);renderCols()};$('decs').appendChild(b);
+});
+function drawPreviews(now){
+  if($('menu').hidden||!cfg)return;
+  const pv=$('prev').getContext('2d');pv.clearRect(0,0,208,208);
+  drawTank(pv,104,104,38,now/1400,0,PAL[myCol],false,myDec);
+  [...$('decs').children].forEach((b,i)=>{const g=b.firstChild.getContext('2d');g.clearRect(0,0,64,64);
+    g.save();g.translate(32,32);g.beginPath();g.arc(0,0,22,0,7);g.fillStyle=PAL[myCol][0];g.fill();g.lineWidth=3;g.strokeStyle=PAL[myCol][1];g.stroke();decal(g,22,i,PAL[myCol][1]);g.restore()});
+}
+(function loop(now){requestAnimationFrame(loop);drawPreviews(now)})(0);
+renderCols();
 resize();connect();loadBest();requestAnimationFrame(frame);
 </script>
 </body>
