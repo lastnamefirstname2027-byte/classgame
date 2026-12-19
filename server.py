@@ -75,7 +75,7 @@ def state(pid):
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", "no-store")   # browsers must never reuse an old copy of a page
         super().end_headers()
 
     def pc_id(self, cid=""):
@@ -114,6 +114,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if route == "/api/state":
             with LOCK:
                 return self.reply(state(self.pc_id(self.headers.get("X-Cid", ""))))
+        # Always send the current file. File dates come from whichever machine built the image, and a
+        # wrong clock there made browsers that saved a page earlier get "not modified" and keep the old game.
+        del self.headers["If-Modified-Since"]
         if route in self.ROUTES:
             self.path = self.ROUTES[route]
         elif not route.endswith((".html", ".js", ".css", ".ico")):  # never serve server.py / scores.json
