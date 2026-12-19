@@ -11,6 +11,7 @@ import json
 import math
 import os
 import random
+import re
 import socket
 import struct
 import sys
@@ -30,6 +31,14 @@ BOT_TARGET = 8               # bots fill the arena up to this many tanks
 BASE_RELOAD = .4             # seconds between shots before any Reload upgrades
 BOT_RELOAD, BOT_DAMAGE, BOT_XP = 1.5, .75, .6   # bots shoot slower, hit softer and level up slower
 BOT_TURN = 3.5               # how fast a bot can swing its aim (radians per second)
+POWERUPS = ["heal", "shield", "speed", "damage", "rapid"]
+PU_TIME = {"shield": 6, "speed": 8, "damage": 8, "rapid": 8}   # seconds each effect lasts
+PU_MAX, PU_EVERY = 10, 4.0   # power-ups on the map at once, seconds between new ones
+BOSS_FIRST, BOSS_EVERY, BOSS_STAY = 120, 180, 150   # first boss, gap between bosses, time before it leaves
+BOSS_XP = 5000               # shared by everyone who damaged the boss, by how much they dealt
+EMOTES = 6
+STREAK_WORDS = {3: "is on a killing spree", 5: "is unstoppable", 8: "is LEGENDARY"}
+CLOCK = [0.0]                # arena time, for timed power-up effects
 SHAPE_COUNTS = (260, 80, 26)  # squares, triangles, pentagons (+ one alpha pentagon)
 ALPHA_RESPAWN = 90
 RESPAWN_KEEP = 0.25          # share of your score you keep when you respawn
@@ -84,6 +93,9 @@ CLASSES = {
     "triangle": dict(name="Tri-Angle", tier=3, up=[], fov=1,
                      b=[B(), B(a=150, ln=1.6, w=.7, rl=.5, dm=.3, pn=.6, rc=2.5, delay=.5),
                         B(a=210, ln=1.6, w=.7, rl=.5, dm=.3, pn=.6, rc=2.5, delay=.5)]),
+    "boss": dict(name="Boss", tier=9, up=[], fov=1,
+                 b=[B(a=22.5 + 45 * i, ln=1.35, w=.42, rl=1.6, dm=.8, sp=.9, rc=0, delay=(i % 2) * .5) for i in range(8)]
+                 + [B(ln=1.65, w=.85, rl=2.4, dm=2.6, pn=3, sp=.85, rc=0)]),
     "twinflank": dict(name="Twin Flank", tier=3, up=[], fov=1,
                       b=[B(y=-.5, w=.7, dm=.6, rc=.6), B(y=.5, w=.7, dm=.6, rc=.6, delay=.5),
                          B(a=180, y=-.5, w=.7, dm=.6, rc=.6), B(a=180, y=.5, w=.7, dm=.6, rc=.6, delay=.5)]),
@@ -155,6 +167,7 @@ def push_out(o, rad, bounce=False):
 LOCK = threading.RLock()
 CLIENTS = set()
 EVENTS = []                  # kill feed entries waiting to be broadcast
+ANN = []                     # big announcements (streaks, bounties, bosses) waiting to be broadcast
 _ids = [0]
 
 BEST_FILE = os.path.join(os.path.dirname(os.environ.get("DATA_FILE", "scores.json")) or ".", "tanks_best.json")
@@ -163,6 +176,14 @@ BEST_FILE = os.path.join(os.path.dirname(os.environ.get("DATA_FILE", "scores.jso
 def nid():
     _ids[0] += 1
     return _ids[0]
+
+
+def announce(text, kind):
+    ANN.append([text, kind])
+
+
+def fmt(n):
+    return "{:,}".format(int(n))
 
 
 def level_for(xp):
@@ -215,6 +236,13 @@ class Shape:
         self.hp = SHAPES[k]["hp"]
 
 
+class PowerUp:
+    __slots__ = ("id", "k", "x", "y", "vx", "vy")
+
+    def __init__(self, k, x, y):
+        self.id, self.k, self.x, self.y, self.vx, self.vy = nid(), k, x, y, 0.0, 0.0
+
+
 class Bullet:
     __slots__ = ("id", "owner", "x", "y", "vx", "vy", "r", "dmg", "hp", "life", "hit", "col")
 
@@ -248,28 +276,50 @@ class Tank:
         self.grudge, self.grudge_t = 0, -99.0                  # who hit this tank last
         self.weak = self.bot                                   # bots get the handicaps above
         self.aim_err, self.lead_k, self.aim_t = 0.0, .5, 0.0
+        self.boss, self.boss_hp, self.dmg_by, self.leave_at = False, 0, {}, 0.0
+        self.fx = {}                                           # power-up name -> when it wears off
+        self.notes = []                                        # power-ups picked up, for this player's screen
+        self.streak = 0
+        self.say, self.say_t, self.emo, self.emo_t = "", 0.0, -1, 0.0
+
+    def has(self, k):
+        return self.fx.get(k, 0) > CLOCK[0]
 
     # derived stats
     def max_hp(self):
+        if self.boss:
+            return self.boss_hp
         return 50 + 2 * (self.level - 1) + 20 * self.stats[1]
 
     def body(self):
+        if self.boss:
+            return 90
         return 30 + 12 * self.stats[2]
 
     def bspeed(self):
+        if self.boss:
+            return 430
         return 520 * (1 + .07 * self.stats[3])
 
     def bpen(self):
+        if self.boss:
+            return 30
         return 10 + 6 * self.stats[4]
 
     def bdmg(self):
-        return 7 * (1 + .25 * self.stats[5]) * (BOT_DAMAGE if self.weak else 1)
+        if self.boss:
+            return 9
+        return 7 * (1 + .25 * self.stats[5]) * (BOT_DAMAGE if self.weak else 1) * (2 if self.has("damage") else 1)
 
     def reload_time(self):
-        return BASE_RELOAD * .88 ** self.stats[6] * (BOT_RELOAD if self.weak else 1)
+        if self.boss:
+            return .5
+        return BASE_RELOAD * .88 ** self.stats[6] * (BOT_RELOAD if self.weak else 1) * (.5 if self.has("rapid") else 1)
 
     def speed(self):
-        bonus = 1.12 if self.cls == "triangle" else 1
+        if self.boss:
+            return 115
+        bonus = (1.12 if self.cls == "triangle" else 1) * (1.45 if self.has("speed") else 1)
         return 285 * (1 + .07 * self.stats[7]) * (1 - .006 * (self.level - 1)) * bonus
 
     def fov(self):
@@ -296,6 +346,8 @@ class Arena:
         self.bullets = []
         self.alpha_at = 0.0
         self.now = 0.0
+        self.pups, self.pu_at = [], 0.0
+        self.boss, self.boss_at, self.lead_id = None, BOSS_FIRST, 0
         self.sgrid, self.bgrid = {}, {}
         for k, n in enumerate(SHAPE_COUNTS):
             for _ in range(n):
@@ -318,11 +370,11 @@ class Arena:
                 self.shapes.append(Shape(k, x, y))
                 return                                   # no good spot: try again next tick
 
-    def safe_spot(self):
+    def safe_spot(self, pad=60):
         best, bd = (WORLD / 2, WORLD / 2), -1
         for _ in range(25):
             x, y = random.uniform(250, WORLD - 250), random.uniform(250, WORLD - 250)
-            if in_rock(x, y, 60):
+            if in_rock(x, y, pad):
                 continue
             d = min([(t.x - x) ** 2 + (t.y - y) ** 2 for t in self.tanks if t.alive] or [1e12])
             if d > bd:
@@ -343,15 +395,75 @@ class Arena:
         t.alive, t.inv, t.kills, t.born = True, SPAWN_SHIELD, 0, self.now
         t.last_hit, t.killer, t.dead_info = self.now - 99, "", None
         t.fire = False
+        t.fx, t.notes, t.streak, t.say, t.emo = {}, [], 0, "", -1
         if t.bot:
             t.prio = random.choice([[5, 4, 6, 3, 7, 1, 0, 2], [6, 5, 4, 3, 1, 7, 0, 2], [2, 1, 7, 0, 5, 4, 6, 3],
                                     [5, 6, 4, 7, 3, 1, 0, 2]])
         if t not in self.tanks:
             self.tanks.append(t)
 
+    def spawn_pup(self):
+        for _ in range(20):
+            x, y = random.uniform(150, WORLD - 150), random.uniform(150, WORLD - 150)
+            if not in_rock(x, y, 40):
+                self.pups.append(PowerUp(random.randrange(len(POWERUPS)), x, y))
+                return
+
+    def pickup(self, t, p):
+        name = POWERUPS[p.k]
+        if name == "heal":
+            t.hp = t.mhp
+        else:
+            t.fx[name] = self.now + PU_TIME[name]
+        t.notes.append(p.k)
+        p.k = -1
+
+    def spawn_boss(self):
+        humans = sum(1 for t in self.tanks if not t.bot and t.alive)
+        b = Tank("BOSS")
+        b.boss, b.weak, b.col, b.cls, b.level = True, False, -2, "boss", 45
+        b.boss_hp = 2500 + 1000 * min(humans, 6)
+        b.mhp = b.hp = b.boss_hp
+        b.r = 78
+        b.x, b.y = self.safe_spot(110)
+        b.reload = [0.0] * len(CLASSES["boss"]["b"])
+        b.alive, b.inv, b.born, b.leave_at = True, 0, self.now, self.now + BOSS_STAY
+        self.tanks.append(b)
+        self.boss = b
+        announce("A BOSS has appeared! Team up and take it down", "boss")
+
+    def remove_boss(self):
+        if self.boss in self.tanks:
+            self.tanks.remove(self.boss)
+        self.boss, self.boss_at = None, self.now + BOSS_EVERY
+
+    def boss_down(self, b):
+        total = sum(b.dmg_by.values()) or 1
+        byid = {t.id: t for t in self.tanks}
+        best, best_d = None, 0
+        for tid, d in b.dmg_by.items():
+            o = byid.get(tid)
+            if o is None or not o.alive:
+                continue
+            self.give_xp(o, max(200, BOSS_XP * d / total))
+            if d > best_d:
+                best, best_d = o, d
+        announce("BOSS defeated!" + (" Top damage: " + best.name if best else ""), "boss")
+        EVENTS.append([best.name if best else "Everyone", "BOSS"])
+        self.remove_boss()
+
+    def bounty(self, t):
+        """Extra XP for whoever destroys this tank: for long kill streaks and for the leader."""
+        if t.boss:
+            return 0
+        b = 150 * t.streak if t.streak >= 3 else 0
+        if t.id == self.lead_id and t.xp >= 1000 and sum(1 for o in self.tanks if o.alive and not o.boss) > 2:
+            b += int(t.xp * .2)
+        return min(b, 10000)
+
     # ---------- progression ----------
     def give_xp(self, t, n):
-        if not t.alive:
+        if not t.alive or t.boss:
             return
         old = t.level
         t.xp = min(t.xp + int(n * (BOT_XP if t.weak else 1)), 10 ** 7)
@@ -373,8 +485,10 @@ class Arena:
 
     # ---------- damage ----------
     def hurt(self, t, dmg, by):
-        if t.inv > 0 or not t.alive:
+        if t.inv > 0 or not t.alive or t.has("shield"):
             return
+        if t.boss and isinstance(by, Tank):
+            t.dmg_by[by.id] = t.dmg_by.get(by.id, 0) + min(dmg, max(t.hp, 0))
         t.hp -= dmg
         t.last_hit = self.now
         if isinstance(by, Tank) and by is not t:
@@ -385,11 +499,25 @@ class Arena:
     def kill(self, t, by):
         t.alive = False
         t.died = self.now
+        if t.boss:
+            return self.boss_down(t)
         if isinstance(by, Tank):
             t.killer = by.name
-            if by.alive and by is not t:
+            if by.alive and by is not t and not by.boss:
+                bonus = self.bounty(t)
                 by.kills += 1
-                self.give_xp(by, min(30 + t.xp // 4, 8000))
+                self.give_xp(by, min(30 + t.xp // 4, 8000) + bonus)
+                if t.streak >= 3:
+                    announce("%s ended %s's %d-kill streak! +%s" % (by.name, t.name, t.streak, fmt(bonus)), "bounty")
+                elif bonus:
+                    announce("%s took down the leader %s! +%s" % (by.name, t.name, fmt(bonus)), "bounty")
+                by.streak += 1
+                n = by.streak
+                word = STREAK_WORDS.get(n) or ("is godlike" if n >= 10 and n % 5 == 0 else "")
+                if word and (not by.bot or n in (5, 10)):          # bots only get the big ones
+                    announce("%s %s! (%d kills)" % (by.name, word, n), "streak")
+                if by.bot and random.random() < .3:
+                    by.emo, by.emo_t = random.choice((1, 2, 5)), self.now + 2.5
         else:
             t.killer = by or "an accident"
         t.dead_info = {"by": t.killer, "score": int(t.xp), "lv": t.level, "cls": CLASSES[t.cls]["name"],
@@ -407,13 +535,17 @@ class Arena:
     # ---------- simulation ----------
     def step(self, dt):
         self.now += dt
-        now = self.now
+        now = CLOCK[0] = self.now
         tanks = [t for t in self.tanks if t.alive]
         byid = {t.id: t for t in self.tanks}
 
         for t in tanks:
-            if t.bot:
+            if t.boss:
+                self.boss_think(t, tanks)
+            elif t.bot:
                 self.bot_think(t, tanks)
+            if t.fx:
+                t.fx = {k: v for k, v in t.fx.items() if v > now}
             # movement: ease toward the wanted velocity (recoil and knockback fade out naturally)
             sp = t.speed()
             k = min(1.0, dt * 6)
@@ -424,9 +556,21 @@ class Arena:
             push_out(t, t.r)
             if t.inv > 0:
                 t.inv -= dt
-            rate = t.mhp * (.004 + .004 * t.stats[0]) * (5 if now - t.last_hit > 8 else 1)
+            rate = 0 if t.boss else t.mhp * (.004 + .004 * t.stats[0]) * (5 if now - t.last_hit > 8 else 1)
             t.hp = min(t.mhp, t.hp + rate * dt)
             self.shoot(t, dt)
+
+        # power-ups
+        for t in tanks:
+            if t.boss:
+                continue
+            for p in self.pups:
+                if p.k >= 0 and (p.x - t.x) ** 2 + (p.y - t.y) ** 2 < (t.r + 22) ** 2:
+                    self.pickup(t, p)
+        self.pups = [p for p in self.pups if p.k >= 0]
+        if len(self.pups) < PU_MAX and now >= self.pu_at:
+            self.spawn_pup()
+            self.pu_at = now + PU_EVERY
 
         # bullets
         live = []
@@ -598,8 +742,15 @@ class Arena:
         if counts[3] == 0 and now >= self.alpha_at:
             self.spawn_shape(3)
         for t in self.tanks:
-            if t.bot and not t.alive and now - t.died > 3:
+            if t.bot and not t.boss and not t.alive and now - t.died > 3:
                 self.spawn_tank(t, t.xp * RESPAWN_KEEP)
+        if self.boss is not None and self.boss.alive and now > self.boss.leave_at:
+            announce("The boss got away...", "boss")
+            self.remove_boss()
+        elif self.boss is None and now >= self.boss_at and any(t.alive and not t.bot for t in self.tanks):
+            self.spawn_boss()
+        ld = self.leader()
+        self.lead_id = ld.id if ld else 0
 
     def shoot(self, t, dt):
         cls = CLASSES[t.cls]
@@ -663,6 +814,10 @@ class Arena:
         elif enemy and ed < 420 and 5 <= enemy.level <= t.level and enemy.inv <= 0:
             target, mode = enemy, "fight"     # picks on smaller tanks nearby, but leaves new players alone
         else:
+            pu = min(self.pups, key=lambda q: (q.x - t.x) ** 2 + (q.y - t.y) ** 2, default=None)
+            if pu is not None and math.hypot(pu.x - t.x, pu.y - t.y) < 450:
+                target, mode = pu, "grab"          # bots go for power-ups that are close by
+        if target is None and mode == "farm":
             best, bs = None, 0
             cx, cy = int(t.x // CELL), int(t.y // CELL)
             for gx in range(cx - 3, cx + 4):
@@ -695,7 +850,7 @@ class Arena:
                 t.a = want_a
             aimed = abs((want_a - t.a + math.pi) % (2 * math.pi) - math.pi) < .3
             ux, uy = dx / d, dy / d
-            want = 380 if mode == "fight" else 230
+            want = 380 if mode == "fight" else -100 if mode == "grab" else 230
             if mode == "flee":
                 mx, my = -ux - uy * t.strafe * .6, -uy + ux * t.strafe * .6
             elif d > want + 60:
@@ -704,11 +859,15 @@ class Arena:
                 mx, my = -ux, -uy
             else:
                 mx, my = -uy * t.strafe, ux * t.strafe
-            t.fire = aimed and d < (900 if mode != "farm" else 600)
+            t.fire = aimed and mode != "grab" and d < (900 if mode != "farm" else 600)
         else:
             mx, my = (WORLD / 2 - t.x), (WORLD / 2 - t.y)
+        self.steer(t, mx, my)
+
+    def steer(self, t, mx, my):
+        """Set a bot's movement, bending around stones and away from the arena edge."""
         n = math.hypot(mx, my)
-        if n > 0:                                     # steer around stones in the way
+        if n > 0:
             mx, my = mx / n, my / n
             for a, b, r, _ in rocks_near(t.x, t.y):
                 dx, dy = a - t.x, b - t.y
@@ -729,9 +888,36 @@ class Arena:
         n = math.hypot(mx, my)
         t.mx, t.my = (mx / n, my / n) if n > 0 else (0.0, 0.0)
 
+    def boss_think(self, b, tanks):
+        """The boss lumbers after the nearest tank, turning its big cannon slowly toward it."""
+        target, td = None, 1400.0
+        for o in tanks:
+            if o is not b and o.alive and o.inv <= 0:
+                d = math.hypot(o.x - b.x, o.y - b.y)
+                if d < td:
+                    target, td = o, d
+        if self.now > b.strafe_t:
+            b.strafe, b.strafe_t = random.choice((-1, 1)), self.now + random.uniform(2, 5)
+        b.fire = False
+        if target is None:
+            b.a += .4 * TICK
+            return self.steer(b, WORLD / 2 - b.x, WORLD / 2 - b.y)
+        want = math.atan2(target.y - b.y, target.x - b.x)
+        diff = (want - b.a + math.pi) % (2 * math.pi) - math.pi
+        b.a += max(-1.3 * TICK, min(1.3 * TICK, diff))
+        ux, uy = (target.x - b.x) / (td or 1), (target.y - b.y) / (td or 1)
+        if td > 420:
+            mx, my = ux, uy
+        elif td < 260:
+            mx, my = -ux, -uy
+        else:
+            mx, my = -uy * b.strafe, ux * b.strafe
+        b.fire = td < 950
+        self.steer(b, mx, my)
+
     # ---------- network snapshots ----------
     def leader(self):
-        alive = [t for t in self.tanks if t.alive]
+        alive = [t for t in self.tanks if t.alive and not t.boss]
         return max(alive, key=lambda t: t.xp) if alive else None
 
     def view(self, c, tick):
@@ -757,28 +943,39 @@ class Arena:
                 for b in self.bgrid.get((gx, gy), ()):
                     if b.hp > 0:
                         bu.append([b.id, int(b.x), int(b.y), int(b.r), b.owner, b.col])
+        now = self.now
         tk = [[o.id, int(o.x), int(o.y), round(o.a, 2), round(o.r, 1), CLS_INDEX[o.cls],
-               int(100 * max(o.hp, 0) / o.mhp), o.name, o.level, 1 if o.inv > 0 else 0, o.col, o.dec]
+               int(100 * max(o.hp, 0) / o.mhp), o.name, o.level, 1 if o.inv > 0 else 0, o.col, o.dec,
+               sum(1 << i for i, k in enumerate(("shield", "speed", "damage", "rapid")) if o.fx.get(k, 0) > now),
+               o.say if o.say_t > now else "", o.emo if o.emo_t > now else -1, self.bounty(o),
+               1 if o.id == self.lead_id else 0]
               for o in self.tanks if o.alive and x0 < o.x < x1 and y0 < o.y < y1]
-        msg = {"t": "s", "v": [int(cx), int(cy), int(hh)], "k": tk, "h": sh, "b": bu}
+        pu = [[p.id, p.k, int(p.x), int(p.y)] for p in self.pups if x0 < p.x < x1 and y0 < p.y < y1]
+        msg = {"t": "s", "v": [int(cx), int(cy), int(hh)], "k": tk, "h": sh, "b": bu, "u": pu}
         if t is not None:
             msg["me"] = {"id": t.id, "alive": t.alive, "xp": int(t.xp), "lv": t.level, "pts": t.points,
                          "st": t.stats, "cls": CLS_INDEX[t.cls], "ch": [CLS_INDEX[k] for k in t.choices()],
                          "hp": int(t.hp), "mhp": int(t.mhp), "kills": t.kills, "auto": t.auto,
-                         "x": int(t.x), "y": int(t.y), "dead": t.dead_info, "col": t.col, "dec": t.dec}
+                         "x": int(t.x), "y": int(t.y), "dead": t.dead_info, "col": t.col, "dec": t.dec,
+                         "fx": [[k, round(v - now, 1)] for k, v in t.fx.items() if v > now],
+                         "nt": t.notes, "streak": t.streak, "bounty": self.bounty(t)}
+            t.notes = []
         if tick % 10 == 0:
-            ranked = sorted((o for o in self.tanks if o.alive), key=lambda o: -o.xp)
+            ranked = sorted((o for o in self.tanks if o.alive and not o.boss), key=lambda o: -o.xp)
             ld = ranked[0] if ranked else None
             msg["lb"] = [[o.name, int(o.xp), o.id, CLS_INDEX[o.cls], o.col] for o in ranked[:10]]
             msg["tk"] = sorted({o.col for o in self.tanks if not o.bot and o is not t})
             msg["ld"] = [int(ld.x), int(ld.y), ld.id] if ld else None
             msg["n"] = sum(1 for o in self.tanks if not o.bot)
+            b = self.boss
+            msg["boss"] = ([int(b.x), int(b.y), int(100 * max(b.hp, 0) / b.mhp), int(b.leave_at - now)]
+                           if b is not None and b.alive else None)
         return msg
 
     def balance_bots(self):
         humans = sum(1 for t in self.tanks if not t.bot)
         want = max(0, BOT_TARGET - humans) if CLIENTS else 0     # bots only while someone is watching
-        bots = [t for t in self.tanks if t.bot]
+        bots = [t for t in self.tanks if t.bot and not t.boss]
         while len(bots) > want:
             gone = min(bots, key=lambda t: (t.alive, t.xp))
             bots.remove(gone)
@@ -818,6 +1015,22 @@ def handle(c, m):
                 p.name = name
                 pick_look(p, m)
                 ARENA.spawn_tank(p, keep)
+        elif t == "chat" and c.p is not None:
+            text = re.sub(r"[\x00-\x1f\x7f]", "", str(m.get("m", ""))).strip()[:80]
+            now = time.time()
+            if text and now - c.last > .7:
+                c.last = now
+                p = c.p
+                p.say, p.say_t = text, ARENA.now + 5            # speech bubble over the tank
+                msg = {"t": "chat", "n": p.name, "c": p.col, "m": text}
+                for x in list(CLIENTS):
+                    x.send(msg)
+        elif t == "emo" and c.p is not None and c.p.alive:
+            i = int(m.get("e", -1))
+            now = time.time()
+            if 0 <= i < EMOTES and now - c.last_emo > .8:
+                c.last_emo = now
+                c.p.emo, c.p.emo_t = i, ARENA.now + 2.5
         elif c.p is not None and c.p.alive:
             p = c.p
             if t == "in":
@@ -865,7 +1078,7 @@ def drop(c):
 def config():
     return {"t": "cfg", "world": WORLD, "need": NEED, "stats": STAT_NAMES, "smax": STAT_MAX,
             "tiers": TIER_LEVELS, "shapes": [[s["sides"], s["r"]] for s in SHAPES],
-            "ncol": NCOL, "ndec": NDEC, "rocks": [[round(x), round(y), round(r), pts] for x, y, r, pts in ROCKS],
+            "ncol": NCOL, "ndec": NDEC, "pups": POWERUPS, "putime": PU_TIME, "rocks": [[round(x), round(y), round(r), pts] for x, y, r, pts in ROCKS],
             "cls": [[CLASSES[k]["name"], [[round(b["a"], 3), b["ln"], b["w"], b["y"], b["tz"]] for b in CLASSES[k]["b"]]]
                     for k in CLS_KEYS]}
 
@@ -892,7 +1105,7 @@ def serve(h):
                    "Connection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n" % accept).encode())
     h.wfile.flush()
     c = Client(h)
-    c.p, c.asp = None, 1.6
+    c.p, c.asp, c.last_emo = None, 1.6, 0.0
     sock = h.connection
     try:
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -931,12 +1144,15 @@ def _loop():
                 if CLIENTS:                      # the arena sleeps while nobody has the page open
                     ARENA.step(TICK)
                     tick += 1
-                    ev = EVENTS[:]
+                    ev, ann = EVENTS[:], ANN[:]
                     EVENTS.clear()
+                    ANN.clear()
                     for c in list(CLIENTS):
                         msg = ARENA.view(c, tick)
                         if ev:
                             msg["ev"] = ev
+                        if ann:
+                            msg["ann"] = ann
                         c.send(msg)
             except Exception:
                 traceback.print_exc()
