@@ -27,6 +27,9 @@ MAX_LEVEL = 40
 TIER_LEVELS = (10, 25)       # level needed for tier 2 and tier 3 classes
 STAT_MAX = 7
 BOT_TARGET = 8               # bots fill the arena up to this many tanks
+BASE_RELOAD = .4             # seconds between shots before any Reload upgrades
+BOT_RELOAD, BOT_DAMAGE, BOT_XP = 1.5, .75, .6   # bots shoot slower, hit softer and level up slower
+BOT_TURN = 3.5               # how fast a bot can swing its aim (radians per second)
 SHAPE_COUNTS = (260, 80, 26)  # squares, triangles, pentagons (+ one alpha pentagon)
 ALPHA_RESPAWN = 90
 RESPAWN_KEEP = 0.25          # share of your score you keep when you respawn
@@ -37,7 +40,7 @@ BOT_NAMES = ["REX", "TURBO", "NOVA", "BLITZ", "GHOST", "VIPER", "ATLAS", "ORBIT"
              "PIXEL", "ZED", "KAPPA", "DIESEL", "COMET", "RAVEN", "BOLT", "ONYX"]
 
 # total XP needed to reach each level (index = level)
-NEED = [0, 0] + [int(7.5 * (lv - 1) ** 2.2) for lv in range(2, MAX_LEVEL + 1)]
+NEED = [0, 0] + [int(9 * (lv - 1) ** 2.2) for lv in range(2, MAX_LEVEL + 1)]
 
 # sides, radius, hp, xp, contact damage per second, toughness (how much bullet hp it eats), mass
 SHAPES = [
@@ -180,6 +183,8 @@ class Tank:
         self.dead_info = None
         self.prio, self.strafe, self.strafe_t = [], 1, 0.0     # bot brain
         self.grudge, self.grudge_t = 0, -99.0                  # who hit this tank last
+        self.weak = self.bot                                   # bots get the handicaps above
+        self.aim_err, self.lead_k, self.aim_t = 0.0, .5, 0.0
 
     # derived stats
     def max_hp(self):
@@ -195,10 +200,10 @@ class Tank:
         return 10 + 6 * self.stats[4]
 
     def bdmg(self):
-        return 7 * (1 + .25 * self.stats[5])
+        return 7 * (1 + .25 * self.stats[5]) * (BOT_DAMAGE if self.weak else 1)
 
     def reload_time(self):
-        return .6 * .9 ** self.stats[6]
+        return BASE_RELOAD * .88 ** self.stats[6] * (BOT_RELOAD if self.weak else 1)
 
     def speed(self):
         bonus = 1.12 if self.cls == "triangle" else 1
@@ -282,7 +287,7 @@ class Arena:
         if not t.alive:
             return
         old = t.level
-        t.xp = min(t.xp + int(n), 10 ** 7)
+        t.xp = min(t.xp + int(n * (BOT_XP if t.weak else 1)), 10 ** 7)
         t.set_level()
         t.points += t.level - old
 
@@ -572,9 +577,9 @@ class Arena:
                 d = math.hypot(o.x - t.x, o.y - t.y)
                 if d < ed:
                     enemy, ed = o, d
-                if o.id == t.grudge and self.now - t.grudge_t < 8 and d < 900:
+                if o.id == t.grudge and self.now - t.grudge_t < 8 and d < (700 if t.weak else 900):
                     foe = o                                   # it shot us recently: fight back
-        low = t.hp < t.mhp * .35
+        low = t.hp < t.mhp * (.5 if t.weak else .35)
         target, mode = None, "farm"
         if enemy and ed < 600 and low:
             target, mode = enemy, "flee"
@@ -601,9 +606,19 @@ class Arena:
         if target is not None:
             dx, dy = target.x - t.x, target.y - t.y
             d = math.hypot(dx, dy) or 1
-            lead = d / (t.bspeed() or 1)
+            lead = d / (t.bspeed() or 1) * (t.lead_k if t.weak else 1)
             px, py = target.x + target.vx * lead, target.y + target.vy * lead
-            t.a = math.atan2(py - t.y, px - t.x) + random.uniform(-.06, .06)
+            want_a = math.atan2(py - t.y, px - t.x)
+            if t.weak:                         # sloppy aim that swings over slowly, so players can dodge
+                if self.now > t.aim_t:
+                    t.aim_err, t.lead_k = random.uniform(-.22, .22), random.uniform(.2, .8)
+                    t.aim_t = self.now + random.uniform(.4, .9)
+                want_a += t.aim_err if mode != "farm" else t.aim_err * .3
+                diff = (want_a - t.a + math.pi) % (2 * math.pi) - math.pi
+                t.a += max(-BOT_TURN * TICK, min(BOT_TURN * TICK, diff))
+            else:
+                t.a = want_a
+            aimed = abs((want_a - t.a + math.pi) % (2 * math.pi) - math.pi) < .3
             ux, uy = dx / d, dy / d
             want = 380 if mode == "fight" else 230
             if mode == "flee":
@@ -614,7 +629,7 @@ class Arena:
                 mx, my = -ux, -uy
             else:
                 mx, my = -uy * t.strafe, ux * t.strafe
-            t.fire = d < (900 if mode != "farm" else 600)
+            t.fire = aimed and d < (900 if mode != "farm" else 600)
         else:
             mx, my = (WORLD / 2 - t.x), (WORLD / 2 - t.y)
         m = 200
@@ -687,7 +702,7 @@ class Arena:
             name = next((n for n in random.sample(BOT_NAMES, len(BOT_NAMES)) if "BOT " + n not in used), "BOT")
             t = Tank("BOT " + name if name != "BOT" else "BOT")
             used.add(t.name)
-            self.spawn_tank(t, random.choice((0, 0, 300, 900, 2000)))
+            self.spawn_tank(t, random.choice((0, 0, 100, 300, 600)))
             bots.append(t)
 
 
