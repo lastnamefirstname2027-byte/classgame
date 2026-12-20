@@ -1,0 +1,273 @@
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #101318;
+  color: #edf2fa;
+  font: 16px var(--body);
+  --hot: #ff713c;
+}
+main {
+  max-width: 1150px;
+  margin: auto;
+  padding: 0 24px 22px;
+}
+header,
+footer,
+.row,
+.spec {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+header {
+  height: 68px;
+  border-bottom: 1px solid #343b45;
+}
+strong,
+footer,
+small,
+label,
+p {
+  color: #acbacb;
+}
+button,
+a,
+input {
+  font: bold 16px var(--legend);
+  color: inherit;
+  background: #282f3a;
+  border: 1px solid #404853;
+  padding: 10px 15px;
+  border-radius: 5px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.16s;
+}
+button:hover,
+a:hover {
+  background: #394455;
+}
+button:disabled {
+  opacity: 0.5;
+}
+h1 {
+  font: italic 1000 76px/0.98 var(--legend);
+  margin: 22px 0;
+  text-shadow: 0 5px #000;
+}
+em,
+h3,
+#size {
+  color: var(--hot);
+}
+.columns {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 24px;
+}
+article,
+aside,
+dialog,
+#results {
+  background: #1a1f27;
+  border: 1px solid #353d48;
+  border-radius: 8px;
+  overflow: hidden;
+}
+aside,
+dialog,
+#results,
+#vote {
+  padding: 20px;
+}
+h2,
+h3 {
+  margin: 0 0 12px;
+}
+#size {
+  float: right;
+}
+#name,
+#solo,
+#bot,
+#start {
+  width: 100%;
+  margin: 5px 0 10px;
+}
+#start,
+.chosen,
+#play {
+  background: var(--hot);
+  color: #160e08;
+  border-color: var(--hot);
+}
+#start {
+  font-size: 21px;
+}
+#grid {
+  min-height: 208px;
+}
+.row {
+  font: bold 15px/26px var(--legend);
+}
+.row span {
+  margin-right: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.row b {
+  color: #85f0bf;
+}
+small {
+  display: block;
+  text-align: center;
+}
+#show,
+#world {
+  display: block;
+  width: 100%;
+}
+#cars,
+#maps,
+#podium {
+  display: flex;
+  gap: 7px;
+  padding: 12px;
+}
+#cars button,
+#maps button,
+#podium div {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 2px;
+}
+.spec {
+  padding: 10px 22px 18px;
+  align-items: start;
+  gap: 30px;
+}
+.spec > div {
+  flex: 1;
+}
+#stats div {
+  font: bold 16px/25px var(--legend);
+}
+i {
+  float: right;
+  margin-top: 7px;
+  width: 52%;
+  height: 10px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 8%, #1a1f27 8% 10%),
+    linear-gradient(90deg, var(--hot) var(--s), #3d4551 var(--s));
+}
+p {
+  margin: 0;
+  line-height: 1.45;
+}
+footer {
+  justify-content: center;
+  margin: 18px auto;
+  text-align: center;
+  font-size: 14px;
+}
+#maps canvas,
+#podium canvas {
+  width: 100%;
+}
+#world {
+  position: fixed;
+  inset: 0;
+  height: 100%;
+}
+dialog {
+  color: white;
+  width: 320px;
+}
+dialog::backdrop {
+  background: #07091099;
+}
+dialog label {
+  display: block;
+  margin: 22px 0;
+}
+#watch,
+#status {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 12px;
+  background: #101318ed;
+  padding: 9px;
+  border-radius: 6px;
+  text-align: center;
+}
+#order {
+  font-size: 13px;
+  max-width: 470px;
+}
+#results {
+  text-align: center;
+  margin-top: 22px;
+  overflow: auto;
+}
+#podium {
+  align-items: end;
+}
+#podium div {
+  background: #282f38;
+  border-top: 4px solid var(--hot);
+}
+table {
+  width: 100%;
+  margin-bottom: 18px;
+}
+td,
+th {
+  padding: 5px;
+  border-bottom: 1px solid #38414c;
+}
+#results p {
+  margin: 16px;
+}
+@media (max-width: 850px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+  strong {
+    display: none;
+  }
+  h1 {
+    font-size: 48px;
+  }
+  main {
+    padding: 0 8px;
+  }
+  #cars button,
+  #maps button {
+    font-size: 13px;
+  }
+  #cars,
+  #maps,
+  .spec {
+    gap: 4px;
+    padding: 6px;
+  }
+  .spec {
+    flex-direction: column;
+  }
+  .spec > div {
+    width: 100%;
+  }
+  #watch {
+    width: 80%;
+  }
+}

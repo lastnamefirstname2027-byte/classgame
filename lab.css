@@ -1,11 +1,8 @@
-/* Lab Games: one look for the home page and every game.
-   Instrument-panel enamel (olive in the dark theme, putty grey in the lighter one),
-   condensed DIN-style legends, and a colour per game like colour-coded network cables.
-   Fonts are ones already installed on lab PCs (Windows: Bahnschrift, Segoe UI; Ubuntu: Ubuntu). */
+/* Shared offline fonts and palette. */
 :root{
-  --bg:#2b2716;--plate:#38321e;--plate-2:#443d25;--edge:#5a5133;--ink:#f2ead2;--mute:#b8ad8a;
+  --bg:#0e1015;--plate:#191d25;--plate-2:#252b36;--edge:#343b49;--ink:#f5f6fa;--mute:#b0bbcd;
   --glass:#10140f;--glass-edge:#000;--led:#6dff8a;--amber:#ffb43a;--danger:#ff6b5e;
-  --stardrift:#ff8a3d;--carball:#3d8bff;--tanks:#ff5a5f;
+  --deathrace:#ff8654;--carball:#79bdff;--tanks:#68e4b4;
   --accent:var(--amber);--accent-ink:#1d1606;
   --legend:"Bahnschrift","DIN Alternate","D-DIN","Ubuntu Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",sans-serif;
   --body:"Ubuntu","Segoe UI","Roboto","Helvetica Neue",Arial,sans-serif;
@@ -13,7 +10,7 @@
   color-scheme:dark;
 }
 :root[data-theme=dusk]{
-  --bg:#c9c4b2;--plate:#e3dfd2;--plate-2:#d6d1c1;--edge:#aaa38c;--ink:#23211a;--mute:#625c47;
+  --bg:#e9edf3;--plate:#fff;--plate-2:#f1f4fa;--edge:#c5ceda;--ink:#121923;--mute:#485568;
   --glass:#12160f;--accent-ink:#1d1606;color-scheme:light;
 }
 html{background:var(--bg)}

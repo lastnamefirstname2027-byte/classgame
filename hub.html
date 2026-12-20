@@ -3,110 +3,67 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Change the title below (and the <h1>) to name your homepage -->
-<title>Lab Games</title>
+<title>Lab Games · Arcade</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch(e){}</script>
 <link rel="stylesheet" href="/lab.css">
-<style>
-body{margin:0;min-height:100vh}
-.wrap{width:min(94vw,1180px);margin:0 auto;padding:22px 0 48px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.net{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--mute)}
-.net b{color:var(--ink);font-weight:600}
-#theme{font-size:15px;padding:8px 14px}
-.intro{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;gap:28px 48px;margin:40px 0 44px}
-h1{margin:0;font-size:clamp(68px,12vw,156px);line-height:.82;font-weight:700;letter-spacing:-.015em}
-.lede{max-width:46ch;margin:0 0 8px;font-size:18px;line-height:1.55;color:var(--mute)}
-.lede strong{color:var(--ink);font-weight:600}
-.lede code{font-family:var(--legend);font-stretch:condensed;font-size:19px;color:var(--ink);background:var(--plate);
-  border:1px solid var(--edge);border-radius:6px;padding:1px 7px;white-space:nowrap;user-select:all}
-.rack{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
-.mod{position:relative;display:flex;flex-direction:column;padding:0 0 18px;color:inherit;text-decoration:none;overflow:hidden}
-.mod::before{content:"";height:6px;background:var(--accent)}            /* the game's cable colour */
-.mod:hover{border-color:var(--accent)}
-.mod:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-.bezel{margin:16px 16px 0;padding:6px;background:var(--glass);border-radius:6px;
-  box-shadow:inset 0 2px 8px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.08)}
-.screen{display:block;width:100%;aspect-ratio:16/10;border-radius:3px}
-.head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:18px 18px 6px}
-h2{margin:0;font-size:32px;line-height:1;font-weight:700}
-.kind{font-size:14px;color:var(--mute);white-space:nowrap}
-.mod p{flex:1;margin:0 18px;font-size:15px;line-height:1.5;color:var(--mute)}
-.foot{display:flex;align-items:center;gap:10px;margin:18px 18px 0;font-size:14px;color:var(--mute)}
-.foot .who{flex:1}
-.foot .btn{font-size:16px;padding:8px 20px}
-@media(max-width:980px){.rack{grid-template-columns:1fr 1fr}}
-@media(max-width:720px){
-  .intro{grid-template-columns:1fr;gap:16px;margin:28px 0 30px}
-  .rack{grid-template-columns:1fr}
-}
-</style>
+<link rel="stylesheet" href="/shell.css">
+<script defer src="/shell.js"></script>
 </head>
-<body>
-<div class="wrap">
-  <header class="top">
-    <div class="net"><span class="led" id="netled"></span><span id="net">Checking who is playing</span></div>
-    <button id="theme" class="btn" type="button"></button>
-  </header>
-
+<body data-lab="hub">
+<header class="hub-top"><div class="wrap">
+  <a class="lab-brand" href="/"><i data-icon="Gamepad2"></i>Lab Games</a>
+  <button class="lab-trigger"><i data-icon="Keyboard"></i>Controls</button>
+  <button id="theme"></button>
+</div></header>
+<main class="wrap">
   <section class="intro">
-    <h1>Lab<br>Games</h1>
-    <p class="lede" id="lede">Three games for everyone on this network. Pick one and jump in.</p>
+    <h1>Choose your <em>game</em></h1>
+    <div class="net"><span class="led" id="netled"></span><span id="net">Connecting</span></div>
   </section>
 
   <section class="rack" aria-label="Games">
-    <a class="mod plate" href="/stardrift" style="--accent:var(--stardrift)">
-      <div class="bezel"><canvas class="screen" data-demo="stardrift" aria-hidden="true"></canvas></div>
-      <div class="head"><h2>Stardrift</h2><span class="kind">Solo</span></div>
-      <p>Fly through a storm of stars and rocks. Your best run goes on the lab leaderboard.</p>
-      <div class="foot"><span class="led" id="led-sd"></span><span class="who" id="l-sd">Checking</span><span class="btn btn-go">Play</span></div>
+    <a class="mod plate" href="/deathrace" style="--accent:var(--deathrace)">
+      <div class="bezel"><canvas class="screen" data-demo="deathrace" aria-hidden="true"></canvas></div>
+      <div class="head"><h2>Death Race</h2><span class="kind">2&ndash;8 Players</span></div>
+      <p>Grab weapons, dodge attacks and beat your rivals to the finish line.</p>
+      <div class="foot"><span class="led" id="led-dr"></span><span class="who" id="l-dr">Checking</span><span class="btn btn-go">Play</span></div>
     </a>
     <a class="mod plate" href="/carball" style="--accent:var(--carball)">
       <div class="bezel"><canvas class="screen" data-demo="carball" aria-hidden="true"></canvas></div>
       <div class="head"><h2>Car Soccer</h2><span class="kind">1v1 to 4v4</span></div>
-      <p>Drive into the ball and boost it into the other team's goal. Bots fill empty seats.</p>
+      <p>Boost past defenders and score with your car. Fill spare seats with bots.</p>
       <div class="foot"><span class="led" id="led-cb"></span><span class="who" id="l-cb">Checking</span><span class="btn btn-go">Play</span></div>
     </a>
     <a class="mod plate" href="/tanks" style="--accent:var(--tanks)">
       <div class="bezel"><canvas class="screen" data-demo="tanks" aria-hidden="true"></canvas></div>
-      <div class="head"><h2>Tank Arena</h2><span class="kind">Everyone at once</span></div>
-      <p>One shared arena. Level up, grab power-ups, chase bounties and team up when the boss shows up.</p>
+      <div class="head"><h2>Tank Arena</h2><span class="kind">Free for all</span></div>
+      <p>Evolve your tank, chase bounties and team up to take down the boss.</p>
       <div class="foot"><span class="led" id="led-tk"></span><span class="who" id="l-tk">Checking</span><span class="btn btn-go">Play</span></div>
     </a>
   </section>
-</div>
-
+  <footer>Playing together? <button id="share">Share the hub link</button> with friends on the same network.</footer>
+</main>
 <script>
-const $=id=>document.getElementById(id),root=document.documentElement,tb=$('theme');
-function label(){tb.textContent=root.dataset.theme==='dusk'?'Darker theme':'Lighter theme'}
-tb.onclick=()=>{
-  const t=root.dataset.theme==='dusk'?'dark':'dusk';root.dataset.theme=t;
-  try{localStorage.setItem('theme',t)}catch(e){}label();
-};
-label();
+const $=id=>document.getElementById(id),root=document.documentElement;
 
-// the address other PCs should type
-(()=>{
-  const h=location.hostname,local=h==='localhost'||h==='127.0.0.1'||h==='::1';
-  $('lede').innerHTML=local
-    ?'Three games for everyone on this network. Friends on other PCs need this computer\u2019s <strong>network address</strong> instead of localhost.'
-    :'Three games for everyone on this network. Friends can join from any lab PC at <code></code>';
-  if(!local)$('lede').querySelector('code').textContent=location.host;
-})();
 
 // live player counts
 function set(id,led,n,text){$(id).textContent=text;$(led).className='led'+(n>0?' busy':'')}
 async function poll(){
   try{
-    const d=await (await fetch('/api/live')).json(),s=d.stardrift.playing,c=d.carball,k=d.tanks;
-    set('l-sd','led-sd',s,s>0?s+(s===1?' pilot flying now':' pilots flying now'):'Nobody flying');
+    const d=await (await fetch('/api/live')).json(),r=d.deathrace,s=r.playing+r.lobby,c=d.carball,k=d.tanks;
+    set('l-dr','led-dr',s,s?r.playing+' racing, '+r.lobby+' waiting':'No players yet');
     const cp=c.playing+c.lobby;
-    set('l-cb','led-cb',cp,cp>0?[c.playing&&c.playing+' in matches',c.lobby&&c.lobby+' waiting in a lobby'].filter(Boolean).join(', '):'Nobody playing');
-    set('l-tk','led-tk',k.playing,k.playing>0?k.playing+' in the arena':'Arena is empty');
+    set('l-cb','led-cb',cp,cp>0?[c.playing&&c.playing+' in matches',c.lobby&&c.lobby+' waiting in a lobby'].filter(Boolean).join(', '):'No players yet');
+    set('l-tk','led-tk',k.playing,k.playing>0?k.playing+' in the arena':'No players yet');
     const total=s+cp+k.playing;
-    $('net').innerHTML=total>0?'<b>'+total+(total===1?' person':' people')+'</b> playing on this network':'Nobody playing yet. Start a game and others will see it here.';
-    $('netled').className='led'+(total>0?' on':'');
-  }catch(e){$('net').textContent='Cannot reach the game server';$('netled').className='led off'}
+    $('net').textContent=total?total+(total===1?' player':' players')+' online':'Server online';
+    $('netled').className='led on';
+  }catch(e){
+    $('net').textContent='Server offline';$('netled').className='led off';
+    for(const id of ['dr','cb','tk'])set('l-'+id,'led-'+id,0,'Status unavailable');
+  }
+
 }
 poll();setInterval(poll,3000);
 
@@ -118,24 +75,24 @@ function size(){for(const d of demos){const r=d.c.getBoundingClientRect(),k=Math
 addEventListener('resize',size);size();
 const R=(a,b)=>a+Math.random()*(b-a);
 
-function stardrift(g,s,t,dt){
-  if(!s.stars){s.stars=[...Array(14)].map(()=>({x:R(0,320),y:R(-200,200),v:R(40,90),r:R(.6,1)}));
-    s.rocks=[...Array(4)].map(()=>({x:R(0,320),y:R(-200,0),v:R(55,85),a:R(0,6)}));s.dust=[...Array(40)].map(()=>[R(0,320),R(0,200),R(.3,1)])}
-  g.fillStyle='#070614';g.fillRect(0,0,320,200);
-  for(const d of s.dust){d[1]=(d[1]+d[2]*30*dt)%200;g.fillStyle='rgba(236,234,255,'+(.2+.4*d[2])+')';g.fillRect(d[0],d[1],1.3,1.3)}
-  const sx=160+Math.sin(t*.9)*95,sy=158;
-  for(const p of s.stars){p.y+=p.v*dt;if(p.y>210||Math.hypot(p.x-sx,p.y-sy)<14){p.y=R(-60,-10);p.x=R(10,310)}
-    g.save();g.translate(p.x,p.y);g.rotate(t*2);g.fillStyle='#ffd75e';g.shadowColor='#ffd75e';g.shadowBlur=8;g.beginPath();
-    for(let i=0;i<10;i++){const a=i*Math.PI/5,r=(i%2?3:7)*p.r;g.lineTo(Math.cos(a)*r,Math.sin(a)*r)}g.fill();g.restore()}
-  for(const r of s.rocks){r.y+=r.v*dt;r.a+=dt;if(r.y>220){r.y=R(-80,-20);r.x=R(10,310)}
-    g.save();g.translate(r.x,r.y);g.rotate(r.a);g.fillStyle='#4a4670';g.strokeStyle='#8d89b8';g.lineWidth=1.5;g.beginPath();
-    for(let i=0;i<7;i++){const a=i/7*Math.PI*2,d=9+(i%3)*2;g.lineTo(Math.cos(a)*d,Math.sin(a)*d)}g.closePath();g.fill();g.stroke();g.restore()}
-  g.save();g.translate(sx,sy);g.rotate(Math.cos(t*.9)*.35);
-  g.fillStyle='#ff8a3d';g.beginPath();g.moveTo(-4,10);g.lineTo(4,10);g.lineTo(0,18+Math.random()*6);g.fill();
-  g.fillStyle='#eceaff';g.beginPath();g.moveTo(0,-15);g.quadraticCurveTo(8,-4,5,10);g.lineTo(-5,10);g.quadraticCurveTo(-8,-4,0,-15);g.fill();
-  g.fillStyle='#ff4d6d';g.beginPath();g.moveTo(0,-15);g.quadraticCurveTo(3,-11,4,-8);g.lineTo(-4,-8);g.quadraticCurveTo(-3,-11,0,-15);g.fill();g.restore();
+function deathrace(g,s,t){
+  g.fillStyle='#ad5f36';g.fillRect(0,0,320,200);
+  for(let i=0;i<60;i++){g.fillStyle='#874329';g.fillRect((i*79)%320,(i*27)%200,6,4)}
+  g.beginPath();g.ellipse(160,100,114,62,0,0,7);
+  for(const [w,c] of [[58,'#f2c898'],[51,'#37373c'],[2,'#ddd']]){
+    g.strokeStyle=c;g.lineWidth=w;if(w===2)g.setLineDash([9,9]);g.stroke()}
+  g.setLineDash([]);
+  for(let i=0;i<8;i++){g.fillStyle=i%2?'black':'white';g.fillRect(160,13+i*6,7,6)}
+  for(let i=0;i<4;i++){
+    const a=t*1.23+i*.62+Math.sin(t+i*3)*.51,r=i%2?12:-12;
+    g.save();g.translate(160+(114+r)*Math.cos(a),100+(62+r)*Math.sin(a));g.rotate(Math.atan2(62*Math.cos(a),-114*Math.sin(a)));
+    if(Math.cos(t+i*3)>.58){g.fillStyle='#45e9ff';g.fillRect(-28,-3,17,6)}
+    g.fillStyle='#141621';g.fillRect(-10,-7,20,14);g.fillStyle=['#ff6232','#66ccff','#ffe12c','#8aff6a'][i];g.fillRect(-12,-6,24,12);
+    g.fillStyle='#161b21';g.fillRect(1,-5,5,10);g.fillRect(-9,-5,3,10);g.restore()
+  }
 }
 function carball(g,s,t,dt){
+  g.fillStyle='#124029';g.fillRect(0,0,320,200);
   if(!s.b){s.b={x:160,y:100,vx:120,vy:70};s.cars=[{x:70,y:100,a:0,c:'#ff8a3d'},{x:250,y:100,a:Math.PI,c:'#3d8bff'}]}
   for(let i=0;i<10;i++){g.fillStyle=i%2?'#1c6738':'#20733f';g.fillRect(14+i*29.2,12,29.4,176)}
   g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=1.5;g.strokeRect(14,12,292,176);
@@ -174,14 +131,17 @@ function tanks(g,s,t,dt){
   s.bu=s.bu.filter(b=>(b.l-=dt)>0&&Math.hypot(b.x-160,b.y-100)>19);
   for(const b of s.bu){b.x+=b.vx*dt;b.y+=b.vy*dt;g.fillStyle=b.c[0];g.strokeStyle=b.c[1];g.beginPath();g.arc(b.x,b.y,3,0,7);g.fill();g.stroke()}
 }
-const DRAW={stardrift,carball,tanks};
+const DRAW={deathrace,carball,tanks};
 let last=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   for(const d of demos){d.g.setTransform(d.k,0,0,d.k,0,0);DRAW[d.kind](d.g,d.s,now/1000,dt)}
   if(!still)requestAnimationFrame(frame);
 }
-if(still){for(let i=0;i<40;i++)frame(last+=33)}else requestAnimationFrame(frame);
+if(still){
+  for(let i=0;i<40;i++)frame(last+33);
+  addEventListener('resize',()=>frame(last));
+}else requestAnimationFrame(frame);
 </script>
 </body>
 </html>
