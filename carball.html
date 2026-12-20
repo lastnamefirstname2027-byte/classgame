@@ -57,11 +57,13 @@ h3.oh{margin:20px 0 0;font-size:19px;font-weight:700}
 @media(max-width:900px){#chat{width:min(94vw,560px);height:200px}}
 #keys{margin-top:6px;text-align:center;font-size:13px;color:var(--mute);pointer-events:none}
 </style>
+<link rel="stylesheet" href="/shell.css">
+<script defer src="/shell.js"></script>
 </head>
-<body>
+<body data-lab="carball"><header class="lab-slot"></header>
 <div class="box" id="menu">
-  <h1>Car Soccer</h1>
-  <p>Pick a match size. You'll wait in a lobby until it fills up.</p>
+  <h1>Car <em>Soccer</em></h1>
+  <p>Choose a team size. Invite friends or fill empty seats with bots.</p>
   <input id="nm" maxlength="12" placeholder="Your name" autocomplete="off">
   <div class="modes">
     <button data-m="1">1v1</button><button data-m="2">2v2</button><button data-m="4">4v4</button>
@@ -69,7 +71,6 @@ h3.oh{margin:20px 0 0;font-size:19px;font-weight:700}
   <div id="err"></div>
   <h3 class="oh">Open lobbies</h3>
   <div id="open"></div>
-  <a class="link" href="/">&larr; All games</a>
 </div>
 
 <div class="box" id="lobby" hidden>
@@ -87,10 +88,11 @@ h3.oh{margin:20px 0 0;font-size:19px;font-weight:700}
 
 <div id="game" hidden>
   <canvas id="cv"></canvas>
-  <div id="keys">WASD / arrows: drive toward that side of the screen &middot; Space to boost &middot; Enter to chat</div>
+  <div id="keys">W / &uarr; Accelerate &middot; S / &darr; Brake or reverse &middot; A / &larr; and D / &rarr; Steer &middot; Space Boost &middot; Enter Chat</div>
 </div>
 
 <aside id="chat">
+  <button class="lab-trigger lab-match">Menu · Esc</button>
   <div class="tabs"><button id="tg" class="on" type="button">Everyone</button><button id="tr" type="button" hidden>Lobby</button></div>
   <div id="logg" class="log"></div>
   <div id="logr" class="log" hidden></div>
@@ -138,9 +140,11 @@ function join(mode,room){
   if(!n){$('err').textContent='Enter a name first.';return}
   if(!ws||ws.readyState!==1){$('err').textContent='Connecting to the server... try again in a second.';return}
   localStorage.setItem('carName',n);$('err').textContent='';$('logr').innerHTML='';
+  leaving=false;
   send({t:'hello',name:n});send({t:'join',mode,room});
 }
-function leave(){send({t:'leave'});snaps=[];latest=null;show('menu')}
+let leaving=false;
+function leave(){leaving=true;send({t:'leave'});snaps=[];latest=null;show('menu');pollOpen()}
 connect();
 document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>join(+b.dataset.m));
 document.querySelectorAll('.team button').forEach(b=>b.onclick=()=>send({t:'team',team:+b.dataset.t}));
@@ -180,6 +184,8 @@ async function pollOpen(){
 setInterval(pollOpen,2000);pollOpen();
 
 function on(m){
+  // A final frame may already be on its way when Leave is clicked.
+  if(leaving && (m.t==='s'||m.t==='lobby'))return;
   if(m.t==='chat')addChat(m.h,m.g);
   else if(m.t==='err'){snaps=[];latest=null;show('menu');$('err').textContent=m.m}
   else if(m.t==='lobby'){lobby=m;snaps=[];latest=null;lastScore=null;show('lobby');renderLobby()}
@@ -242,7 +248,7 @@ function sendIn(){
   if(s!==last){last=s;send({t:'in',dx,dy,bo})}
 }
 addEventListener('keydown',e=>{
-  if(e.target.tagName==='INPUT')return;
+  if(e.target.closest('input, button, a, dialog'))return;
   if(e.code==='Enter'&&!$('chat').hidden){e.preventDefault();$('ci').focus();return}
   if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();
   keys[e.code]=1;sendIn();
