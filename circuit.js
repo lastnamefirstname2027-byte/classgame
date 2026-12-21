@@ -464,18 +464,31 @@ function raceFrame(t, dt) {
   if (!cam || cam.car !== car) cam = { x: car.x, y: car.y, car, r: chase ? -Math.PI / 2 - car.a : 0, away: 0 };
   if (chase) {
     // Default camera, above and behind the car, a bit below the middle of the screen so the road
-    // behind stays in view. It turns with the road, not with every touch of the steering: it looks
-    // along the track a short way ahead of the car, so corners turn the view gently and steering,
-    // drifts and wall hits don't spin it. The car itself turns on screen, so A and D look like what
-    // they do. If the car ends up facing the wrong way for a moment, the view swings round behind it.
+    // behind stays in view. To keep the view steady it does not turn with the steering or follow
+    // every bend: it holds one of four directions (up, down, left, right along the map) and only
+    // makes a slow, smooth quarter turn (just under a second) when the road has swung more than
+    // about 65 degrees away from it.
+    // So most of the time the view is perfectly still and the road ahead points roughly up.
+    // If the car ends up facing the wrong way for a moment, the view turns round behind it.
     let spacing = Math.hypot(path[1][0] - path[0][0], path[1][1] - path[0][1]) || 20,
       road = trackAngle(p.s + (Math.max(0, p.v) * 0.3) / spacing),
-      facing = cos(car.a - trackAngle(p.s));
+      facing = cos(car.a - trackAngle(p.s)),
+      quarter = (a) => Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
     cam.away = facing < -0.34 ? cam.away + dt : 0;
-    let want = -Math.PI / 2 - (cam.away > 0.6 ? car.a : road),
-      turn = Math.atan2(sin(want - cam.r), cos(want - cam.r)),
-      jump = p.dead || p.reset || Math.hypot(car.x - cam.x, car.y - cam.y) > 145;
-    cam.r += jump ? turn : turn * (1 - Math.exp(-dt * 4.5));
+    let dir = cam.away > 0.6 ? car.a : road,
+      jump = cam.q == null || p.dead || p.reset || Math.hypot(car.x - cam.x, car.y - cam.y) > 145;
+    if (jump || Math.abs(Math.atan2(sin(dir - cam.q), cos(dir - cam.q))) > 1.13) {
+      let q = quarter(dir);
+      if (q !== cam.q) Object.assign(cam, { q, from: cam.r, k: 0 });
+    }
+    let want = -Math.PI / 2 - cam.q;
+    if (jump) Object.assign(cam, { r: want, from: want, k: 1 });
+    else {
+      // ease in and out: starts gently, ends gently
+      cam.k = Math.min(1, cam.k + dt / 0.9);
+      let e = cam.k * cam.k * (3 - 2 * cam.k);
+      cam.r = cam.from + Math.atan2(sin(want - cam.from), cos(want - cam.from)) * e;
+    }
     cam.x = car.x;
     cam.y = car.y;
   } else {
