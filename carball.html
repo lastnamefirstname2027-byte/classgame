@@ -257,24 +257,42 @@ addEventListener('keyup',e=>{keys[e.code]=0;sendIn()});
 addEventListener('blur',()=>{keys={};sendIn()});
 
 // ---------- sizing: fill the window, sharp on high-DPI screens ----------
+// The pitch stands upright for every player: the goal you attack is at the top (in front of you)
+// and the goal you defend is at the bottom (behind you). Orange and blue see it turned opposite ways;
+// it is turned, not mirrored, so A and D steer the same way on screen for everyone.
+// The whole width fits on screen and the view scrolls along the length, following the ball and you.
+// "Pitch space": px across (0..H), py along (0 = the goal you attack, W = your own goal).
+const MARGIN=GD+40;                 // pitch-space room kept past each goal line
+let blue=false,cam={top:null};
 function fit(){
   DPR=Math.min(2,devicePixelRatio||1);
   const wide=innerWidth>900,W=latest?latest.fd[0]:1900,H=latest?latest.fd[1]:1060;
   const aw=Math.max(320,innerWidth-(wide?316:20)),ah=Math.max(240,innerHeight-(wide?44:250));
-  const ww=W+2*(GD+36),wh=H+140,s=Math.min(aw/ww,ah/wh);
-  CWp=Math.floor(ww*s);CHp=Math.floor(wh*s);
+  // as big as possible while showing the full width and at least ~60% of the length
+  const s=Math.min(aw/(H+150),ah/(.6*W+2*MARGIN));
+  CWp=Math.floor(aw);CHp=Math.floor(ah);
   cv.style.width=CWp+'px';cv.style.height=CHp+'px';cv.width=Math.round(CWp*DPR);cv.height=Math.round(CHp*DPR);
-  view={s,ox:(GD+36)*s,oy:104*s};pitch=null;
+  view={s,ox:(CWp-H*s)/2,oy:0};pitch=null;cam.top=null;
 }
 addEventListener('resize',()=>{if(screen==='game')fit()});
-const W2S=(x,y)=>[view.ox+x*view.s,view.oy+y*view.s];
+const toPitch=(x,y)=>{const W=latest.fd[0],H=latest.fd[1];return blue?[H-y,x]:[y,W-x]};
+// canvas transform from game coordinates to the screen; top = pitch-space py at the top edge
+function fieldXform(top,sx=0,sy=0){
+  const S=DPR*view.s,W=latest.fd[0],H=latest.fd[1];
+  return blue?[0,S,-S,0,DPR*(view.ox+view.s*H)+sx,-S*top+sy]
+             :[0,-S,S,0,DPR*view.ox+sx,S*(W-top)+sy];
+}
+const W2S=(x,y)=>{const [px,py]=toPitch(x,y);return [view.ox+px*view.s,(py-cam.top)*view.s]};
+// a screen-space offset as a game-space offset (for shadows and shine that stay the same way up)
+const scr2w=(dx,dy)=>blue?[dy,-dx]:[-dy,dx];
 
 // ---------- the pitch (drawn once per size into its own canvas) ----------
 function buildPitch(W,H,GH){
-  const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;
+  // the whole length, top to bottom; frame() shows the part the camera is looking at
+  const c=document.createElement('canvas');c.width=cv.width;c.height=Math.round(DPR*view.s*(W+2*MARGIN));
   const g=c.getContext('2d'),CY=H/2;
-  g.setTransform(DPR*view.s,0,0,DPR*view.s,DPR*view.ox,DPR*view.oy);
-  g.fillStyle='#07120e';g.fillRect(-GD-40,-110,W+2*GD+80,H+150);
+  g.fillStyle='#07120e';g.fillRect(0,0,c.width,c.height);
+  g.setTransform(...fieldXform(-MARGIN));
   for(let i=0;i<70;i++){g.fillStyle='rgba(255,255,255,'+(.03+.04*((i*37)%5)/5)+')';            // crowd specks
     g.fillRect(-GD-30+((i*173)%(W+2*GD+60)),-100+((i*71)%60),4,4);g.fillRect(-GD-30+((i*131)%(W+2*GD+60)),H+12+((i*53)%22),4,4)}
   g.fillStyle=COL[0];g.globalAlpha=.55;g.fillRect(0,-28,W/2,8);g.fillRect(0,H+20,W/2,8);
@@ -341,9 +359,10 @@ function drawBall(x,y,now){
   for(let i=0;i<trail.length;i++){const t=trail[i],k=(i+1)/trail.length;
     ctx.globalAlpha=.16*k*Math.min(1,sp/12);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(t[0],t[1],BR*(.5+.5*k),0,7);ctx.fill()}
   ctx.globalAlpha=1;
-  ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(x+6,y+8,BR,BR*.8,0,0,7);ctx.fill();
+  const [hx,hy]=scr2w(6,8),[gx,gy]=scr2w(-7,-8);    // shadow down-right, shine up-left, on screen
+  ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(x+hx,y+hy,BR,BR,0,0,7);ctx.fill();
   ctx.save();ctx.translate(x,y);
-  const bg=ctx.createRadialGradient(-7,-8,3,0,0,BR);bg.addColorStop(0,'#ffffff');bg.addColorStop(1,'#cfd0e0');
+  const bg=ctx.createRadialGradient(gx,gy,3,0,0,BR);bg.addColorStop(0,'#ffffff');bg.addColorStop(1,'#cfd0e0');
   ctx.beginPath();ctx.arc(0,0,BR,0,7);ctx.fillStyle=bg;ctx.fill();ctx.clip();
   ctx.rotate(spin);ctx.fillStyle='#22222e';
   const pent=(cx,cy,r,rot)=>{ctx.beginPath();for(let i=0;i<5;i++){const t=rot+i*2*Math.PI/5;ctx.lineTo(cx+Math.cos(t)*r,cy+Math.sin(t)*r)}ctx.closePath();ctx.fill()};
@@ -365,15 +384,24 @@ function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(.05,(now-lastFrame)/1000);lastFrame=now;
   if($('game').hidden||!latest||off===null)return;
-  const key=latest.fd.join(',');
+  const me=lobby?lobby.you:-1,myCar=latest.c.find(c=>c[0]===me);
+  blue=!!myCar&&myCar[1]===1;
+  const key=latest.fd.join(',')+(blue?'b':'o');
   if(!pitch||pitchKey!==key){pitchKey=key;fit();pitch=buildPitch(...latest.fd)}
   const smp=sample(now);if(!smp)return;
   const {a,b,f}=smp,m=latest,W=m.fd[0];
   shake=Math.max(0,shake-dt*2.2);
   const sx=(Math.random()-.5)*14*shake*DPR,sy=(Math.random()-.5)*14*shake*DPR;
+  // camera: look mostly at the ball, partly at your car, without scrolling past the goals
+  {
+    const vis=CHp/view.s,lo=-MARGIN,hi=W+MARGIN-vis,bp=toPitch(...b.b)[1];
+    const mc=myCar&&b.C.get(myCar[0]),focus=mc?bp*.65+toPitch(mc[2],mc[3])[1]*.35:bp;
+    const want=hi<lo?(lo+hi)/2:Math.min(hi,Math.max(lo,focus-vis/2));
+    cam.top=cam.top===null?want:cam.top+(want-cam.top)*(1-Math.exp(-dt*4));
+  }
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
-  ctx.drawImage(pitch,sx,sy);
-  ctx.setTransform(DPR*view.s,0,0,DPR*view.s,DPR*view.ox+sx,DPR*view.oy+sy);
+  ctx.drawImage(pitch,sx,DPR*view.s*(-MARGIN-cam.top)+sy);
+  ctx.setTransform(...fieldXform(cam.top,sx,sy));
 
   // ball: blend between the two states, but jump straight to kickoff instead of sliding there
   let bx=lerp(a.b[0],b.b[0],f),by=lerp(a.b[1],b.b[1],f);
@@ -395,7 +423,6 @@ function frame(now){
   for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96;if(p.smoke)continue;p.rot+=dt*8}
   for(const p of parts)if(p.smoke){ctx.globalAlpha=Math.min(1,p.life*3);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()}
   ctx.globalAlpha=1;
-  const me=lobby?lobby.you:-1;
   for(const [c,x,y,an] of cars)drawCar(x,y,an,c[1],c[7],c[0]===me,now);
   drawBall(bx,by,now);
   trail.push([bx,by]);if(trail.length>8)trail.shift();
@@ -412,16 +439,22 @@ function frame(now){
     ctx.lineWidth=4;ctx.strokeStyle='rgba(5,10,8,.85)';ctx.strokeText(mine?'YOU':c[6],px,py-44*view.s-8);
     ctx.fillStyle=mine?'#fff':COL[c[1]];ctx.fillText(mine?'YOU':c[6],px,py-44*view.s-8);
   }
-  // scoreboard
-  const cx=CWp/2,top=Math.max(26,48*view.s),bw=86*u,bh=44*u;
-  ctx.fillStyle='rgba(8,10,24,.88)';rr(ctx,cx-bw*1.9,top-bh/2,bw*3.8,bh,bh/2.4);ctx.fill();
-  ctx.fillStyle=COL[0];rr(ctx,cx-bw*1.9,top-bh/2,bw,bh,bh/2.4);ctx.fill();
-  ctx.fillStyle=COL[1];rr(ctx,cx+bw*.9,top-bh/2,bw,bh,bh/2.4);ctx.fill();
+  // scoreboard in the left margin: the team you attack on top (their goal is at the top), yours below
+  const bw=92*u,bh=46*u,cx=Math.max(bw/2+10,view.ox/2),cy=CHp/2,T=blue?0:1,Y=1-T;
+  ctx.fillStyle='rgba(8,10,24,.88)';rr(ctx,cx-bw/2,cy-bh*1.75,bw,bh*3.5,bh/2.4);ctx.fill();
+  ctx.fillStyle=COL[T];rr(ctx,cx-bw/2,cy-bh*1.75,bw,bh,bh/2.4);ctx.fill();
+  ctx.fillStyle=COL[Y];rr(ctx,cx-bw/2,cy+bh*.75,bw,bh,bh/2.4);ctx.fill();
   ctx.font='900 '+Math.round(28*u)+'px '+LEG;ctx.fillStyle='#fff';
-  ctx.fillText(m.sc[0],cx-bw*1.4,top+1);ctx.fillText(m.sc[1],cx+bw*1.4,top+1);
+  ctx.fillText(m.sc[T],cx,cy-bh*1.25+1);ctx.fillText(m.sc[Y],cx,cy+bh*1.25+1);
   const mm=Math.floor(m.tm/60),ss=String(m.tm%60).padStart(2,'0');
-  ctx.font='800 '+Math.round((m.ot?17:24)*u)+'px '+LEG;ctx.fillStyle=m.ot?'#ffd75e':'#eceaff';
-  ctx.fillText(m.ot?'OVERTIME':mm+':'+ss,cx,top+1);
+  ctx.font='800 '+Math.round((m.ot?15:22)*u)+'px '+LEG;ctx.fillStyle=m.ot?'#ffd75e':'#eceaff';
+  ctx.fillText(m.ot?'OVERTIME':mm+':'+ss,cx,cy+1);
+  // your car is off screen: an arrow at the edge shows where it is
+  const mc=myCar&&cars.find(([c])=>c[0]===me);
+  if(mc){const [px,py]=W2S(mc[1],mc[2]);
+    if(py<0||py>CHp){const up=py<0,ey=up?18*u:CHp-18*u;
+      ctx.fillStyle=COL[mc[0][1]];ctx.beginPath();ctx.moveTo(px,up?ey-12*u:ey+12*u);ctx.lineTo(px-11*u,ey);ctx.lineTo(px+11*u,ey);ctx.fill();
+      ctx.font='800 '+Math.round(12*u)+'px '+LEG;ctx.fillStyle='#fff';ctx.fillText('YOU',px,up?ey+12*u:ey-12*u)}}
   // boost gauge for my car
   const mine=m.c.find(c=>c[0]===me);
   if(mine){
@@ -435,7 +468,7 @@ function frame(now){
   // big messages
   let big='',small='',col='#fff',pop=1;
   if(m.cd!==cdLast){cdLast=m.cd;cdAt=now}
-  if(m.ph==='countdown'){big=m.cd>0?String(m.cd):'GO!';small='Get ready';pop=1+.3*Math.max(0,1-(now-cdAt)/250)}
+  if(m.ph==='countdown'){big=m.cd>0?String(m.cd):'GO!';small=myCar?'Score at the top, defend the bottom':'Get ready';pop=1+.3*Math.max(0,1-(now-cdAt)/250)}
   else if(m.ph==='play'&&m.fz){big='GOAL!';small=m.gs||'';col=COL[goalTeam];pop=1+.3*Math.max(0,1-(now-goalAt)/300)}
   else if(m.ph==='over'){big=NAME[m.win]+' WINS';col=COL[m.win];small='Back to the lobby shortly...'}
   if(big){

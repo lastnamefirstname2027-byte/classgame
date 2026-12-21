@@ -123,10 +123,9 @@ class Room:
     def lobby_changed(self):
         if self.phase != "lobby":
             return
+        self.send_lobby()               # everyone, including whoever just filled it, learns their id and team
         if len(self.players) == 2 * self.n:
             self.start_countdown()      # lobby is full -> match starts
-        else:
-            self.send_lobby()
 
     def send_lobby(self):
         hum = self.humans()
