@@ -8,6 +8,30 @@
 <link rel="stylesheet" href="/lab.css">
 <link rel="stylesheet" href="/shell.css">
 <script defer src="/shell.js"></script>
+<style>
+/* Hall of fame: all-time records under the game cards */
+.hall{margin:48px 0 8px}
+.hall-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.hall h2{margin:0;font:italic 400 44px/1 Impact,"Arial Narrow",var(--legend);text-transform:uppercase}
+.hall h2 em{color:var(--highlight)}
+.hall-note{font-size:14px;color:var(--mute)}
+.rec{border-radius:16px;border-top:3px solid var(--accent);padding:20px 22px 22px}
+.rec h3{margin:0 0 4px;font:italic 400 26px/1 Impact,"Arial Narrow",var(--legend);text-transform:uppercase;color:var(--accent)}
+.rec h4{margin:16px 0 6px;font:700 12px var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.rec ol{list-style:none;margin:0;padding:0;counter-reset:r}
+.rec li{display:flex;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px solid var(--edge);font-size:15px;counter-increment:r}
+.rec li:last-child{border-bottom:0}
+.rec li::before{content:counter(r);min-width:1.2em;font:700 13px var(--body);color:var(--mute)}
+.rec li:first-child::before{color:var(--accent)}
+.rec .laps li::before{content:none}
+.rec .t{color:var(--mute);min-width:7.4em}
+.rec .n{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec .v{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.rec .s{font-size:13px;color:var(--mute);white-space:nowrap}
+.rec li.none{color:var(--mute);font-size:14px}
+.rec li.none::before{content:none}
+@media(max-width:980px){.hall h2{font-size:36px}.rec{padding:16px}}
+</style>
 </head>
 <body data-lab="hub">
 <header class="hub-top"><div class="wrap">
@@ -41,6 +65,26 @@
       <div class="foot"><span class="led" id="led-tk"></span><span class="who" id="l-tk">Checking</span><span class="btn btn-go">Play</span></div>
     </a>
   </section>
+  <section class="hall" aria-labelledby="hall-h">
+    <div class="hall-top"><h2 id="hall-h">Hall of <em>fame</em></h2><span class="hall-note">All-time records on this server. Set a name to get on the board.</span></div>
+    <div class="rack">
+      <article class="plate rec" style="--accent:var(--deathrace)">
+        <h3>Death Race</h3>
+        <h4>Fastest lap on each track</h4><ol class="laps" id="h-laps"></ol>
+        <h4>Most race wins</h4><ol id="h-rwins"></ol>
+      </article>
+      <article class="plate rec" style="--accent:var(--carball)">
+        <h3>Car Soccer</h3>
+        <h4>Most goals</h4><ol id="h-goals"></ol>
+        <h4>Most match wins</h4><ol id="h-swins"></ol>
+        <h4>Most demolitions</h4><ol id="h-demos"></ol>
+      </article>
+      <article class="plate rec" style="--accent:var(--tanks)">
+        <h3>Tank Arena</h3>
+        <h4>Highest scores</h4><ol id="h-tanks"></ol>
+      </article>
+    </div>
+  </section>
   <footer>Playing together? <button id="share">Share the hub link</button> with friends on the same network.</footer>
 </main>
 <script>
@@ -66,6 +110,30 @@ async function poll(){
 
 }
 poll();setInterval(poll,3000);
+
+// ---------- Hall of fame ----------
+const TRACKS=['Desert Fury','Midnight Drift','Inferno'];
+const lapTime=s=>Math.floor(s/60)+':'+(s%60).toFixed(2).padStart(5,'0');
+function rows(id,list,cells,empty){
+  const ol=$(id);ol.replaceChildren();
+  if(!list.length){const li=document.createElement('li');li.className='none';li.textContent=empty;ol.append(li);return}
+  for(const r of list){const li=document.createElement('li');
+    for(const [cls,txt] of cells(r)){const sp=document.createElement('span');sp.className=cls;sp.textContent=txt;li.append(sp)}
+    ol.append(li)}
+}
+async function hall(){
+  try{
+    const d=await (await fetch('/api/hall')).json();
+    const laps=TRACKS.map((t,i)=>[t,(d.race.laps[i]||[])[0]]).filter(([,r])=>r);
+    rows('h-laps',laps,([t,[n,s]])=>[['t',t],['n',n],['v',lapTime(s)]],'No laps yet. Finish a lap to set the first record.');
+    rows('h-rwins',d.race.wins.slice(0,3),([n,v])=>[['n',n],['v',v]],'No winners yet.');
+    rows('h-goals',d.soccer.goals.slice(0,3),([n,v])=>[['n',n],['v',v]],'No goals yet.');
+    rows('h-swins',d.soccer.wins.slice(0,3),([n,v])=>[['n',n],['v',v]],'No wins yet.');
+    rows('h-demos',d.soccer.demos.slice(0,3),([n,v])=>[['n',n],['v',v]],'No demolitions yet. Ram someone at full boost.');
+    rows('h-tanks',d.tanks.slice(0,5),([n,v,lv,c])=>[['n',n],['s',c+', level '+lv],['v',v.toLocaleString()]],'No scores yet.');
+  }catch(e){}
+}
+hall();setInterval(hall,15000);
 
 // ---------- demo screens: a few seconds of each game, looping ----------
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;

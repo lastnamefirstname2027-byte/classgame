@@ -102,8 +102,9 @@ function hud(p, W, H) {
     if (until > state.t && (notice.startsWith("Hit!") || notice.startsWith("-"))) msg = notice;
   }
   if (msg) {
-    rect(g, panel, mid - 160, 74, 320, 40);
-    label(g, msg, mid, 101, 20, orange);
+    let y = p.dead ? 74 : 184; // below the rear-view mirror while it's showing
+    rect(g, panel, mid - 160, y, 320, 40);
+    label(g, msg, mid, y + 27, 20, orange);
   }
   if (state.feed) {
     rect(g, panel, 16, 98, 300, 31);

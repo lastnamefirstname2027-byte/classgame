@@ -11,8 +11,11 @@ import sys
 import threading
 import time
 
+import halloffame
+
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BR, CR = 22, 28                # ball / car radius
+DEMO_SPEED, DEMO_RESPAWN = 540, 2.0   # ram an opponent this fast (needs boost) and they're wrecked for 2 s
 TICK = 1 / 30
 MATCH_SECS, COUNTDOWN, GOAL_PAUSE, OVER_SECS = 180, 5, 2.5, 8
 MODES = (1, 2, 4)              # players per team (1v1, 2v2, 4v4)
@@ -77,6 +80,7 @@ class Room:
         self.W, self.H, self.GH = DIMS[n]
         self.CY = self.H / 2
         self.touch, self.scorer = None, ""
+        self.events = []              # demolitions since the last state message
         self.clock = 0.0
         self.players, self.pid = [], 0
         self.chat = []
@@ -108,7 +112,7 @@ class Room:
     def new_player(self, team, name, c=None):
         self.pid += 1
         p = {"id": self.pid, "name": name, "team": team, "bot": c is None, "c": c,
-             "x": 0.0, "y": 0.0, "a": 0.0, "vx": 0.0, "vy": 0.0, "boost": 100.0, "inp": (0, 0, 0),
+             "x": 0.0, "y": 0.0, "a": 0.0, "vx": 0.0, "vy": 0.0, "boost": 100.0, "inp": (0, 0, 0), "dead": 0.0, "demos": 0,
              "aimy": 0.0, "aim_t": 0.0, "stuck": 0.0, "back": 0.0, "back_st": 0}
         self.players.append(p)
         return p
@@ -186,7 +190,7 @@ class Room:
             if p["team"] == 1:
                 x, a = W - x, math.pi
             # Clients send changes only, so preserve keys held through kickoff.
-            p.update(x=x, y=H * fy, a=a, vx=0.0, vy=0.0)
+            p.update(x=x, y=H * fy, a=a, vx=0.0, vy=0.0, dead=0.0)
 
     def goal(self, team):
         t = self.touch
@@ -194,6 +198,8 @@ class Room:
             self.scorer = ""
         elif t["team"] == team:
             self.scorer = t["name"]
+            if not t["bot"]:
+                halloffame.add("soccer", "goals", t["name"])
         else:
             self.scorer = "Own goal by " + t["name"]
         self.score[team] += 1
@@ -205,6 +211,9 @@ class Room:
     def finish(self):
         self.phase, self.cd, self.freeze = "over", OVER_SECS, 0.0
         self.win = 0 if self.score[0] > self.score[1] else 1
+        for p in self.humans():
+            if p["team"] == self.win:
+                halloffame.add("soccer", "wins", p["name"])
 
     def back_to_lobby(self):
         self.players = [p for p in self.players if not p["bot"]]
@@ -248,6 +257,11 @@ class Room:
         P, b = self.players, self.ball
         self.clock += dt
         for p in P:
+            if p["dead"] > 0:
+                p["dead"] -= dt
+                if p["dead"] <= 0:
+                    self.respawn(p)
+                continue
             if p["bot"]:
                 self.bot_ai(p, dt)
             th, st, bo = p["inp"]
@@ -286,10 +300,14 @@ class Room:
         for i in range(len(P)):                        # car vs car
             for j in range(i + 1, len(P)):
                 a, c = P[i], P[j]
+                if a["dead"] > 0 or c["dead"] > 0:
+                    continue
                 dx, dy = c["x"] - a["x"], c["y"] - a["y"]
                 d = math.hypot(dx, dy) or .01
                 if d < 2 * CR:
                     nx, ny, o = dx / d, dy / d, (2 * CR - d) / 2
+                    if a["team"] != c["team"] and (self.demolish(a, c, nx, ny) or self.demolish(c, a, -nx, -ny)):
+                        continue
                     a["x"] -= nx * o; a["y"] -= ny * o
                     c["x"] += nx * o; c["y"] += ny * o
                     rv = (c["vx"] - a["vx"]) * nx + (c["vy"] - a["vy"]) * ny
@@ -320,6 +338,8 @@ class Room:
         b["y"] += b["vy"] * dt
 
         for p in P:                                    # car vs ball
+            if p["dead"] > 0:
+                continue
             dx, dy = b["x"] - p["x"], b["y"] - p["y"]
             d = math.hypot(dx, dy) or .01
             md = CR + BR
@@ -347,6 +367,25 @@ class Room:
             self.goal(1)                               # team 0 defends the left goal
         elif b["x"] > W + BR:
             self.goal(0)
+
+    def demolish(self, att, vic, nx, ny):
+        """att hits vic, (nx, ny) pointing from att to vic: wreck vic if att is going flat out, head on."""
+        sp = math.hypot(att["vx"], att["vy"])
+        if sp < DEMO_SPEED or att["vx"] * nx + att["vy"] * ny < .7 * sp:
+            return False
+        vic["dead"] = DEMO_RESPAWN
+        att["demos"] += 1
+        self.events.append([vic["id"], att["id"], round(vic["x"], 1), round(vic["y"], 1)])
+        self.say("", -1, att["name"] + " demolished " + vic["name"])
+        if not att["bot"]:
+            halloffame.add("soccer", "demos", att["name"])
+        return True
+
+    def respawn(self, p):
+        """Back in play in front of your own goal, facing up the pitch, with some boost."""
+        own = p["team"] == 0
+        p.update(x=self.W * (.07 if own else .93), y=self.CY + random.uniform(-.25, .25) * self.GH,
+                 a=0.0 if own else math.pi, vx=0.0, vy=0.0, dead=0.0, boost=max(p["boost"], 50.0))
 
     def bot_ai(self, p, dt):
         W, H, CY, GH = self.W, self.H, self.CY, self.GH
@@ -402,9 +441,12 @@ class Room:
                "fd": [self.W, self.H, self.GH],
                "b": [round(self.ball["x"], 1), round(self.ball["y"], 1)],
                "c": [[p["id"], p["team"], round(p["x"], 1), round(p["y"], 1), round(p["a"], 2),
-                      int(p["boost"]), p["name"], 1 if p["inp"][2] and p["boost"] > 0 else 0] for p in self.players],
+                      int(p["boost"]), p["name"], 1 if p["inp"][2] and p["boost"] > 0 else 0,
+                      round(max(p["dead"], 0), 1)] for p in self.players],
                "sc": self.score, "tm": int(self.time), "ot": self.ot,
                "fz": self.freeze > 0, "win": self.win, "gs": self.scorer}
+        if self.events:
+            msg["dm"], self.events = self.events, []
         for p in self.humans():
             p["c"].send(msg)
 

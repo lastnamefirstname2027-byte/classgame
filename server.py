@@ -5,6 +5,7 @@ import socket
 import socketserver
 import threading
 import deathrace
+import halloffame
 import webbrowser
 
 import carball
@@ -77,6 +78,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.reply(carball.summary())
         if route == "/api/tanks-best":
             return self.reply(tankarena.best())
+        if route == "/api/hall":
+            return self.reply(halloffame.summary(tankarena.best()["best"][:5]))
         # Always send the current file. File dates come from whichever machine built the image, and a
         # wrong clock there made browsers that saved a page earlier get "not modified" and keep the old game.
         del self.headers["If-Modified-Since"]

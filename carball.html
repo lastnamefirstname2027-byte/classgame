@@ -88,7 +88,7 @@ h3.oh{margin:20px 0 0;font-size:19px;font-weight:700}
 
 <div id="game" hidden>
   <canvas id="cv"></canvas>
-  <div id="keys">W / &uarr; Accelerate &middot; S / &darr; Brake or reverse &middot; A / &larr; and D / &rarr; Steer &middot; Space Boost &middot; Enter Chat</div>
+  <div id="keys">W / &uarr; Accelerate &middot; S / &darr; Brake or reverse &middot; A / &larr; and D / &rarr; Steer &middot; Space Boost &middot; Ram someone at full boost to demolish them &middot; Enter Chat</div>
 </div>
 
 <aside id="chat">
@@ -109,6 +109,7 @@ const cv=$('cv'),ctx=cv.getContext('2d');
 let ws=null,lobby=null,keys={},last='';
 let snaps=[],off=null,latest=null,lastScore=null;
 let DPR=1,CWp=0,CHp=0,view={s:1,ox:0,oy:0},pitch=null,pitchKey='';
+let demoQ=[],rings=[],feed=null,wreckedBy='';   // demolitions waiting to be shown, blast rings, top message
 let parts=[],shake=0,goalAt=0,goalTeam=0,trail=[],spin=0,prevBall=null,lastFrame=performance.now(),cdLast=-1,cdAt=0;
 
 $('nm').value=localStorage.getItem('carName')||'';
@@ -221,6 +222,7 @@ function addSnap(m){
   if(top&&m.q<=top.q){if(top.q-m.q>30){snaps=[];off=null}else return}
   if(off===null||o<off||o-off>500)off=o;else off+=(o-off)*.02;
   m.C=new Map(m.c.map(c=>[c[0],c]));
+  if(m.dm)for(const d of m.dm)demoQ.push([m.q,...d]);   // shown when playback reaches this update
   snaps.push(m);if(snaps.length>60)snaps.shift();
   if(latest&&(latest.fd[0]!==m.fd[0]))pitch=null;
   latest=m;
@@ -395,7 +397,7 @@ function frame(now){
   // camera: look mostly at the ball, partly at your car, without scrolling past the goals
   {
     const vis=CHp/view.s,lo=-MARGIN,hi=W+MARGIN-vis,bp=toPitch(...b.b)[1];
-    const mc=myCar&&b.C.get(myCar[0]),focus=mc?bp*.65+toPitch(mc[2],mc[3])[1]*.35:bp;
+    const mc=myCar&&!(myCar[8]>0)&&b.C.get(myCar[0]),focus=mc?bp*.65+toPitch(mc[2],mc[3])[1]*.35:bp;
     const want=hi<lo?(lo+hi)/2:Math.min(hi,Math.max(lo,focus-vis/2));
     cam.top=cam.top===null?want:cam.top+(want-cam.top)*(1-Math.exp(-dt*4));
   }
@@ -409,9 +411,22 @@ function frame(now){
   if(prevBall){const d=Math.hypot(bx-prevBall[0],by-prevBall[1]);if(d<200)spin+=d/BR*(bx>=prevBall[0]?1:-1)}
   prevBall=[bx,by];
 
-  // cars
+  // demolitions: blast where the wrecked car was, and say who did it
+  while(demoQ.length&&demoQ[0][0]<=b.q){
+    const [,vid,aid,x,y]=demoQ.shift(),v=b.C.get(vid)||m.C.get(vid),at=b.C.get(aid)||m.C.get(aid);
+    const vt=v?v[1]:0;
+    for(let i=0;i<46;i++){const an=Math.random()*6.3,sp=120+Math.random()*520;
+      parts.push({x,y,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp,life:.7+Math.random()*.7,c:['#ffb300','#ff4d4d','#fff6c8',COL[vt],DARK[vt]][i%5],r:3+Math.random()*5,rot:Math.random()*6})}
+    for(let i=0;i<14;i++){const an=Math.random()*6.3;parts.push({x,y,vx:Math.cos(an)*90,vy:Math.sin(an)*90,life:.6,c:'rgba(60,60,70,.6)',r:10+Math.random()*10,smoke:1})}
+    rings.push({x,y,t:now});
+    if(vid===me||aid===me)shake=Math.max(shake,.8);
+    if(vid===me)wreckedBy=at?at[6]:'';
+    feed={t:now,a:at?at[6]:'',v:v?v[6]:'',ac:at?COL[at[1]]:'#fff',vc:COL[vt]};
+  }
+  // cars (wrecked ones are off the pitch until they respawn)
   const cars=[];
   for(const c of b.c){
+    if(c[8]>0)continue;
     const p=a.C.get(c[0]);let x=c[2],y=c[3],an=c[4];
     if(p&&Math.hypot(c[2]-p[2],c[3]-p[3])<150){x=lerp(p[2],c[2],f);y=lerp(p[3],c[3],f);an=lerpA(p[4],c[4],f)}
     cars.push([c,x,y,an]);
@@ -422,6 +437,10 @@ function frame(now){
   parts=parts.filter(p=>(p.life-=dt)>0);
   for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96;if(p.smoke)continue;p.rot+=dt*8}
   for(const p of parts)if(p.smoke){ctx.globalAlpha=Math.min(1,p.life*3);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()}
+  ctx.globalAlpha=1;
+  rings=rings.filter(r=>now-r.t<500);
+  for(const r of rings){const k=(now-r.t)/500;ctx.globalAlpha=1-k;ctx.lineWidth=10*(1-k)+2;ctx.strokeStyle='#ffd27a';
+    ctx.beginPath();ctx.arc(r.x,r.y,30+150*k,0,7);ctx.stroke()}
   ctx.globalAlpha=1;
   for(const [c,x,y,an] of cars)drawCar(x,y,an,c[1],c[7],c[0]===me,now);
   drawBall(bx,by,now);
@@ -466,11 +485,22 @@ function frame(now){
     ctx.font='700 '+Math.round(10*u)+'px '+LEG;ctx.fillStyle='#8d89b8';ctx.fillText('BOOST',gx,gy+R*.55);
   }
   // big messages
+  // "X demolished Y" across the top for a few seconds
+  if(feed&&now-feed.t<2600){
+    ctx.globalAlpha=Math.min(1,(2600-(now-feed.t))/400);
+    ctx.font='800 '+Math.round(16*u)+'px '+LEG;
+    const mid=' DEMOLISHED ',wa=ctx.measureText(feed.a).width,wm=ctx.measureText(mid).width,wv=ctx.measureText(feed.v).width,tw=wa+wm+wv;
+    const fx=CWp/2,fy=22*u;ctx.fillStyle='rgba(8,10,24,.88)';rr(ctx,fx-tw/2-16*u,fy-15*u,tw+32*u,30*u,15*u);ctx.fill();
+    ctx.textAlign='left';let x0=fx-tw/2;
+    ctx.fillStyle=feed.ac;ctx.fillText(feed.a,x0,fy+1);ctx.fillStyle='#ffd27a';ctx.fillText(mid,x0+wa,fy+1);ctx.fillStyle=feed.vc;ctx.fillText(feed.v,x0+wa+wm,fy+1);
+    ctx.textAlign='center';ctx.globalAlpha=1;
+  }
   let big='',small='',col='#fff',pop=1;
   if(m.cd!==cdLast){cdLast=m.cd;cdAt=now}
   if(m.ph==='countdown'){big=m.cd>0?String(m.cd):'GO!';small=myCar?'Score at the top, defend the bottom':'Get ready';pop=1+.3*Math.max(0,1-(now-cdAt)/250)}
   else if(m.ph==='play'&&m.fz){big='GOAL!';small=m.gs||'';col=COL[goalTeam];pop=1+.3*Math.max(0,1-(now-goalAt)/300)}
   else if(m.ph==='over'){big=NAME[m.win]+' WINS';col=COL[m.win];small='Back to the lobby shortly...'}
+  else if(m.ph==='play'&&myCar&&myCar[8]>0){big='WRECKED';col='#ff6a4d';small=(wreckedBy?'Demolished by '+wreckedBy+'. ':'')+'Back in '+Math.ceil(myCar[8])+'...'}
   if(big){
     ctx.fillStyle='rgba(5,6,18,.5)';ctx.fillRect(0,CHp/2-70*u,CWp,140*u);
     ctx.save();ctx.translate(CWp/2,CHp/2-6*u);ctx.scale(pop,pop);

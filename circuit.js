@@ -47,7 +47,7 @@ function roadside(i, d) {
 function toScreen(x, y) {
   let dx = x - cam.x,
     dy = y - cam.y;
-  return [cam.ax + (dx * cam.cr - dy * cam.sr) * cam.z, cam.ay + (dx * cam.sr + dy * cam.cr) * cam.z * 0.68];
+  return [cam.ax + cam.fx * (dx * cam.cr - dy * cam.sr) * cam.z, cam.ay + (dx * cam.sr + dy * cam.cr) * cam.z * 0.68];
 }
 // Start drawing something that stands upright (car, sign, post, label) at a ground point. It always
 // stands straight up on screen however the camera turns. Call g.restore() when done.
@@ -109,8 +109,9 @@ function begin() {
         props.push({ x, y, n: i + (side + 1) / 2 });
     }
 }
+let mirroring = false;
 function scatter(p, c, n = 12, size = 5) {
-  if ($("low").checked) return;
+  if ($("low").checked || mirroring) return;
   for (let i = 0; i < n && particles.length < 240; i++)
     particles.push({
       x: p.x,
@@ -429,7 +430,7 @@ function drawCar(p, t) {
     g,
     p.car,
     colors[p.id],
-    v.a + cam.r,
+    cam.fx < 0 ? Math.PI - v.a - cam.r : v.a + cam.r,
     p.boost || (!p.car && p.active),
     p.v < 0 || (p === me && keys.has("s")),
     t * p.v,
@@ -497,23 +498,44 @@ function raceFrame(t, dt) {
     cam.x += (car.x + cos(car.a) * p.v * 0.28 - cam.x) * (1 - Math.exp(-dt * 7));
     cam.y += (car.y + sin(car.a) * p.v * 0.28 - cam.y) * (1 - Math.exp(-dt * 7));
   }
-  let ay = chase ? H * 0.64 : H / 2,
+  Object.assign(cam, { ax: W / 2, ay: chase ? H * 0.64 : H / 2, z, fx: 1, view: [0, 0, W, H] });
+  drawWorld(t, dt, car);
+  if (!$("low").checked)
+    for (let i = 0; i < 42; i++)
+      rect(
+        g,
+        track === 1 ? "#ff91cba0" : "#ffcb7866",
+        (i * 271 + 30 * t) % W,
+        (H + ((i * 193 + (track === 2 ? -45 : 36) * t) % H)) % H,
+        4,
+        3,
+      );
+  if (!p.dead) mirror(t, car, W, z);
+  hud(p, W, H);
+}
+
+// Draws the track, scenery and cars as seen by cam, inside cam.view on screen.
+// Called once for the main view and once more, mirrored, for the rear-view mirror.
+function drawWorld(t, dt, car) {
+  let ps = state.players,
+    { ax, ay, z, fx } = cam,
+    [vx, vy, vw, vh] = cam.view,
     zy = z * 0.68,
     cr = cos(cam.r),
     sr = sin(cam.r);
-  Object.assign(cam, { ax: W / 2, ay, z, cr, sr });
+  Object.assign(cam, { cr, sr });
   let depth = (o) => (o.x - cam.x) * sr + (o.y - cam.y) * cr,
     near = (o) => {
       let dx = o.x - cam.x,
         dy = o.y - cam.y,
-        rx = dx * cr - dy * sr,
-        ry = dx * sr + dy * cr;
-      return Math.abs(rx) < (W / z) * 0.5 + 390 && ry > -ay / zy - 420 && ry < (H - ay) / zy + 420;
+        sx = ax + fx * (dx * cr - dy * sr) * z,
+        sy = ay + (dx * sr + dy * cr) * zy;
+      return Math.abs(sx - vx - vw / 2) < vw / 2 + 390 * z && sy > vy - 420 * zy && sy < vy + vh + 420 * zy;
     };
-  rect(g, palette[0], 0, 0, W, H);
+  rect(g, palette[0], vx, vy, vw, vh);
   g.save();
-  g.translate(W / 2, ay);
-  g.scale(z, zy);
+  g.translate(ax, ay);
+  g.scale(fx * z, zy);
   g.rotate(cam.r);
   g.translate(-cam.x, -cam.y);
   for (let x = Math.floor(cam.x / 300) * 300 - 1500; x < cam.x + 1700; x += 300) {
@@ -526,7 +548,7 @@ function raceFrame(t, dt) {
       oval(g, "#080a161f", x + sin(x + y) * 110, y, 35, 10);
   }
   road(sections.filter(near), t);
-  marks = marks.filter((m) => state.t - m.t < 2);
+  if (!mirroring) marks = marks.filter((m) => state.t - m.t < 2);
   for (let m of marks)
     if (near(m)) {
       g.save();
@@ -569,29 +591,56 @@ function raceFrame(t, dt) {
   for (let [k, x, y, , a] of state.objects)
     if (near({ x, y })) weapon(k, x, y, a, t);
   for (let o of particles) {
-    o.life -= dt;
-    o.x += o.dx * dt;
-    o.y += o.dy * dt;
+    if (!mirroring) {
+      o.life -= dt;
+      o.x += o.dx * dt;
+      o.y += o.dy * dt;
+    }
     g.globalAlpha = Math.max(0, o.life);
     oval(g, o.c, o.x, o.y, o.size);
   }
-  particles = particles.filter((o) => o.life > 0);
+  if (!mirroring) particles = particles.filter((o) => o.life > 0);
   g.globalAlpha = 1;
-  for (let o of props
+  for (let o of (mirroring && $("low").checked ? [] : props)
     .filter(near)
     .concat(ps.filter(near))
     .sort((a, b) => depth(a) - depth(b)))
     o.id == null ? scenery(o, t) : drawCar(o, t);
   g.restore();
-  if (!$("low").checked)
-    for (let i = 0; i < 42; i++)
-      rect(
-        g,
-        track === 1 ? "#ff91cba0" : "#ffcb7866",
-        (i * 271 + 30 * t) % W,
-        (H + ((i * 193 + (track === 2 ? -45 : 36) * t) % H)) % H,
-        4,
-        3,
-      );
-  hud(p, W, H);
+}
+
+// Rear-view mirror at the top of the screen: the road behind the car, further back than the main
+// view shows, flipped left-to-right like a real mirror (a car behind you on the left shows on the left).
+function mirror(t, car, W, z) {
+  let k = Math.min(1, W / 805),
+    mw = 300 * k,
+    mh = 104 * k,
+    mx = W / 2 - mw / 2,
+    my = 70 * k,
+    zm = z * 0.36,
+    main = cam;
+  g.save();
+  g.beginPath();
+  g.roundRect(mx, my, mw, mh, 14 * k);
+  g.clip();
+  // looking back: turned half round from the main view, mirrored, car just below the bottom edge
+  cam = { ...main, r: main.r + Math.PI, fx: -1, z: zm, x: car.x, y: car.y, ax: W / 2, ay: my + mh + 110 * zm * 0.68, view: [mx, my, mw, mh] };
+  mirroring = true;
+  try {
+    drawWorld(t, 0, car);
+  } finally {
+    mirroring = false;
+    cam = main;
+    g.restore();
+  }
+  g.save();
+  g.beginPath();
+  g.roundRect(mx, my, mw, mh, 14 * k);
+  g.lineWidth = 5 * k;
+  g.strokeStyle = "#0d111c";
+  g.stroke();
+  g.lineWidth = 1.5 * k;
+  g.strokeStyle = "#ffffff55";
+  g.stroke();
+  g.restore();
 }

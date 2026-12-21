@@ -3,6 +3,7 @@
 import math, random, secrets, socket, threading, time, queue
 from math import sin, cos, hypot, atan2, pi
 import carball as ws
+import halloffame
 
 DT = 1 / 60
 MINE_ARM = 0.12
@@ -585,6 +586,8 @@ class Race:
                 lap = self.t - p.lastlap
                 p.lastlap = self.t
                 p.best = min(lap, p.best or lap)
+                if not isinstance(p, Bot):
+                    halloffame.lap(self.map, p.name, lap)
                 if p.lap == LAPS:
                     p.finish = self.t
                     self.end = min(self.end, self.t + 30)
@@ -615,6 +618,9 @@ class Race:
         ):
             self.phase = "results"
             self.back = self.t + 20
+            first = self.players[0] if self.players else None
+            if first and first.finish and not isinstance(first, Bot):
+                halloffame.add("race", "wins", first.name)
 
     def lobby(self):
         self.players = [p for p in self.players if p.online and not isinstance(p, Bot)]
