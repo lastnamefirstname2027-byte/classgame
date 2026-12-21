@@ -221,23 +221,22 @@ function tanks(g,s,t,dt){
   s.bu=s.bu.filter(b=>(b.l-=dt)>0&&Math.hypot(b.x-160,b.y-100)>19);
   for(const b of s.bu){b.x+=b.vx*dt;b.y+=b.vy*dt;g.fillStyle=b.c[0];g.strokeStyle=b.c[1];g.beginPath();g.arc(b.x,b.y,3,0,7);g.fill();g.stroke()}
 }
+const rumbleCity=new Image(),rumbleFighters=new Image();
+rumbleCity.src='/rumble-city.png';
+rumbleFighters.src='/rumble-fighters.png';
 function rumble(g,s,t,dt){
   if(!s.p){s.p=null;s.turn=0;s.wait=.6;s.hit=0;s.bricks=[7,8,8,7]}
-  const sky=g.createLinearGradient(0,0,0,200);sky.addColorStop(0,'#1c1a3d');sky.addColorStop(.7,'#7a3c63');sky.addColorStop(1,'#d97a58');
-  g.fillStyle=sky;g.fillRect(0,0,320,200);
-  g.fillStyle='#ffe9c2';g.beginPath();g.arc(245,42,14,0,7);g.fill();
-  g.fillStyle='#2a2045';for(let i=0;i<12;i++)g.fillRect(i*28-6,120-((i*37)%40),24,80);
-  g.fillStyle='#1a1530';for(let i=0;i<10;i++)g.fillRect(i*34+4,140-((i*53)%28),28,60);
-  g.fillStyle='#24212c';g.fillRect(0,168,320,32);g.fillStyle='#3a3644';g.fillRect(0,168,320,3);
+  if(rumbleCity.naturalWidth)g.drawImage(rumbleCity,0,0,320,200);
+  g.fillStyle='#302558';g.fillRect(0,168,320,32);g.fillStyle='#ffba86';g.fillRect(0,168,320,3);
   s.bricks.forEach((h,c)=>{for(let r=0;r<h;r++){g.fillStyle=(c+r)%3?'#9c4a36':'#b0553d';g.fillRect(148+c*6,162-r*6,5,5)}});
   const X=[52,268];
   for(const [i,x] of X.entries()){const f=i?-1:1,bob=Math.sin(t*3+i*2)*1;
     g.save();g.translate(x,168+bob);g.scale(f,1);
     g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(0,0,13,2.5,0,0,7);g.fill();
-    if(i===0){g.fillStyle='#8b8f98';g.beginPath();g.ellipse(0,-13,10,12,0,0,7);g.fill();g.beginPath();g.arc(1,-29,8,0,7);g.fill();
-      g.fillStyle='#2b2d33';g.fillRect(-3,-32,12,4);g.fillStyle='#ff8a3d';g.fillRect(-6,-23,12,3)}
-    else{g.fillStyle='#5dbb4a';g.beginPath();g.ellipse(0,-12,11,10,0,0,7);g.fill();g.beginPath();g.ellipse(1,-26,10,7,0,0,7);g.fill();
-      g.fillStyle='#fff';g.beginPath();g.arc(-2,-33,3,0,7);g.arc(5,-33,3,0,7);g.fill();g.fillStyle='#3d8bff';g.fillRect(-6,-20,12,3)}
+    if(rumbleFighters.naturalWidth){
+      if(i)g.drawImage(rumbleFighters,34,619,546,635,-24,-56,48,56);
+      else g.drawImage(rumbleFighters,100,0,430,614,-20,-56,40,56);
+    }
     g.restore()}
   s.wait-=dt;
   if(!s.p&&s.wait<=0){const d=s.turn?-1:1,hit=Math.random()<.6;const v=hit?[150,-150]:[125+Math.random()*30,-165];
