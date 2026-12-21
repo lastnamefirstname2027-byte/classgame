@@ -90,7 +90,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         del self.headers["If-Modified-Since"]
         if route in self.ROUTES:
             self.path = self.ROUTES[route]
-        elif not route.endswith(
+        elif route not in ("/rumble-city.png", "/rumble-fighters.png",
+                            "/rumble-venues.png", "/rumble-chai.png") and not route.endswith(
             (".html", ".js", ".css", ".ico")
         ):  # never serve server.py / scores.json
             return self.send_error(404)
