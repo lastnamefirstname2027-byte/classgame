@@ -1,7 +1,7 @@
 """All-time records for the Hall of fame on the home page.
 
-Death Race (fastest lap on each track, race wins) and Car Soccer (goals, match wins, demolitions)
-are kept here, in hall.json next to the scores file. Tank Arena keeps its own best scores
+Death Race (fastest lap on each track, race wins), Car Soccer (goals, match wins, demolitions) and
+Rooftop Rumble (wins, head hits) are kept here, in hall.json next to the scores file. Tank Arena keeps its own best scores
 (tanks_best.json); summary() adds those in. Only players who set a name count, not bots.
 """
 
@@ -12,7 +12,7 @@ import threading
 
 FILE = os.path.join(os.path.dirname(os.environ.get("DATA_FILE", "scores.json")) or ".", "hall.json")
 LOCK = threading.Lock()
-DEFAULT_NAME = re.compile(r"^(DRIVER \d+|PILOT|BOT|APEX BOT)?$")
+DEFAULT_NAME = re.compile(r"^(DRIVER \d+|PILOT|PLAYER|BOT|APEX BOT|ROOKIE BOT|ALLEY BOT|BOSS BOT)?$")
 
 
 def _load():
@@ -27,6 +27,8 @@ def _load():
     d["race"].setdefault("wins", {})
     for board in ("goals", "wins", "demos"):
         d.setdefault("soccer", {}).setdefault(board, {})
+    for board in ("wins", "bonks"):
+        d.setdefault("rumble", {}).setdefault(board, {})
     return d
 
 
@@ -82,4 +84,5 @@ def summary(tank_best):
             "tanks": tank_best,
             "race": {"laps": laps, "wins": _top(DATA["race"]["wins"])},
             "soccer": {b: _top(DATA["soccer"][b]) for b in ("goals", "wins", "demos")},
+            "rumble": {b: _top(DATA["rumble"][b]) for b in ("wins", "bonks")},
         }

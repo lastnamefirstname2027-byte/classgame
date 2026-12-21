@@ -2,7 +2,7 @@
 :root{
   --bg:#0e1015;--plate:#191d25;--plate-2:#252b36;--edge:#343b49;--ink:#f5f6fa;--mute:#b0bbcd;
   --glass:#10140f;--glass-edge:#000;--led:#6dff8a;--amber:#ffb43a;--danger:#ff6b5e;
-  --deathrace:#ff8654;--carball:#79bdff;--tanks:#68e4b4;
+  --deathrace:#ff8654;--carball:#79bdff;--tanks:#68e4b4;--rumble:#c39bff;
   --accent:var(--amber);--accent-ink:#1d1606;
   --legend:"Bahnschrift","DIN Alternate","D-DIN","Ubuntu Condensed","Roboto Condensed","Liberation Sans Narrow","Arial Narrow",sans-serif;
   --body:"Ubuntu","Segoe UI","Roboto","Helvetica Neue",Arial,sans-serif;

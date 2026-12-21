@@ -61,6 +61,7 @@ const hub = page === 'hub';
 const games = {
   deathrace: ['Death Race', [['Drive','WASD / Arrows'],['Nitro','Space'],['Weapon','E'],['Ability','Q'],['Reset','R']]],
   carball: ['Car Soccer', [['Accelerate','W / ↑'],['Brake or reverse','S / ↓'],['Steer','A D / ← →'],['Boost','Space'],['Chat','Enter']]],
+  rumble: ['Rooftop Rumble', [['Aim','Mouse, or ↑ ↓ / W S'],['Charge and throw','Hold and let go (mouse or Space)'],['Power-ups','1–5'],['Taunt','T']]],
   tanks: ['Tank Arena', [['Move','WASD'],['Aim','Mouse'],['Fire','Space'],['Auto-fire','E'],['Ability','Q'],['Upgrade','1–8'],['Evolution','C'],['Chat','Enter'],['Quick messages','V'],['Reactions','Shift + 1–6'],['Scoreboard','Tab'],['Volunteer','J']]]
 };
 const byId = id => document.getElementById(id);

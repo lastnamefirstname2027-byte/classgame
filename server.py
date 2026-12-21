@@ -6,6 +6,7 @@ import socketserver
 import threading
 import deathrace
 import halloffame
+import rumble
 import webbrowser
 
 import carball
@@ -49,6 +50,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         "/deathrace": "/deathrace.html",
         "/carball": "/carball.html",
         "/tanks": "/tanks.html",
+        "/rumble": "/rumble.html",
     }
 
     def do_GET(self):
@@ -63,12 +65,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return carball.serve(self)
         if route == "/ws-tank":
             return tankarena.serve(self)
+        if route == "/ws-rumble":
+            return rumble.serve(self)
         if route == "/api/live":  # read-only: the home page must not count as a player
             return self.reply(
                 {
                     "deathrace": deathrace.live(),
                     "carball": carball.live(),
                     "tanks": tankarena.live(),
+                    "rumble": rumble.live(),
                 }
             )
         if route == "/api/join":
