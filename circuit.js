@@ -61,6 +61,14 @@ function stand(x, y) {
 function lift(x, y, h) {
   return [x - cam.sr * h, y - cam.cr * h];
 }
+// Direction of the track at progress s (s counts path points from the start line).
+function trackAngle(s) {
+  let n = path.length,
+    i = Math.floor(s),
+    a = path[((i % n) + n) % n][2],
+    b = path[(((i + 1) % n) + n) % n][2];
+  return a + Math.atan2(sin(b - a), cos(b - a)) * (s - i);
+}
 function begin() {
   track = state.map;
   palette = pal[track];
@@ -453,12 +461,21 @@ function raceFrame(t, dt) {
   }
   let car = views[p.id],
     chase = !$("topdown").checked;
-  if (!cam || cam.car !== car) cam = { x: car.x, y: car.y, car, r: chase ? -Math.PI / 2 - car.a : 0 };
+  if (!cam || cam.car !== car) cam = { x: car.x, y: car.y, car, r: chase ? -Math.PI / 2 - car.a : 0, away: 0 };
   if (chase) {
-    // Default camera, above and behind the car: the car stays at the same spot on screen, pointing
-    // straight up, a bit below the middle so the road behind it stays in view.
-    // (The car's drawn heading is already smoothed above, so locking to it doesn't shake.)
-    cam.r = -Math.PI / 2 - car.a;
+    // Default camera, above and behind the car, a bit below the middle of the screen so the road
+    // behind stays in view. It turns with the road, not with every touch of the steering: it looks
+    // along the track a short way ahead of the car, so corners turn the view gently and steering,
+    // drifts and wall hits don't spin it. The car itself turns on screen, so A and D look like what
+    // they do. If the car ends up facing the wrong way for a moment, the view swings round behind it.
+    let spacing = Math.hypot(path[1][0] - path[0][0], path[1][1] - path[0][1]) || 20,
+      road = trackAngle(p.s + (Math.max(0, p.v) * 0.3) / spacing),
+      facing = cos(car.a - trackAngle(p.s));
+    cam.away = facing < -0.34 ? cam.away + dt : 0;
+    let want = -Math.PI / 2 - (cam.away > 0.6 ? car.a : road),
+      turn = Math.atan2(sin(want - cam.r), cos(want - cam.r)),
+      jump = p.dead || p.reset || Math.hypot(car.x - cam.x, car.y - cam.y) > 145;
+    cam.r += jump ? turn : turn * (1 - Math.exp(-dt * 4.5));
     cam.x = car.x;
     cam.y = car.y;
   } else {
