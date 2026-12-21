@@ -125,8 +125,16 @@ function snapshot(old) {
   }
   for (let p of state.players) {
     let v = views[p.id];
-    if (!v) views[p.id] = { x: p.x, y: p.y, a: p.a };
+    if (!v) views[p.id] = { x: p.x, y: p.y, a: p.a, w: 0, qa: p.a, qt: state.t };
     else {
+      // how fast this car is turning, so its heading can keep turning smoothly between updates
+      let gap = state.t - v.qt;
+      if (gap > 0.01)
+        v.w = gap < 0.3 && !p.dead && !p.reset
+          ? Math.max(-4, Math.min(4, Math.atan2(sin(p.a - v.qa), cos(p.a - v.qa)) / gap))
+          : 0;
+      v.qa = p.a;
+      v.qt = state.t;
       if (p.hp < v.hp) {
         v.loss = Math.round(v.hp - p.hp);
         v.impact = state.t;
@@ -433,28 +441,29 @@ function raceFrame(t, dt) {
     H = world.height,
     z = Math.min(1.28, Math.max(0.56, Math.min(W / 1340, H / 760)));
   for (let q of ps) {
+    // the car the camera follows is drawn slightly ahead of the last update (position and heading),
+    // so it moves and turns evenly between the server's 20 updates a second
     let v = views[q.id],
-      lead = q === me && !q.dead ? Math.min(0.09, (performance.now() - stamp) / 1000 + 0.032) : 0;
-    let f = Math.hypot(q.x - v.x, q.y - v.y) > 145 ? 1 : 1 - Math.exp(-dt * (q === me ? 27 : 16));
-    v.x += (q.x + lead * q.v * cos(q.a) - v.x) * f;
-    v.y += (q.y + lead * q.v * sin(q.a) - v.y) * f;
-    v.a += Math.atan2(sin(q.a - v.a), cos(q.a - v.a)) * f;
+      lead = q === p && !q.dead ? Math.min(0.09, (performance.now() - stamp) / 1000 + 0.032) : 0;
+    let f = Math.hypot(q.x - v.x, q.y - v.y) > 145 ? 1 : 1 - Math.exp(-dt * (q === p ? 27 : 16));
+    let a = q.a + lead * (v.w || 0);
+    v.x += (q.x + lead * q.v * cos(a) - v.x) * f;
+    v.y += (q.y + lead * q.v * sin(a) - v.y) * f;
+    v.a += Math.atan2(sin(a - v.a), cos(a - v.a)) * f;
   }
   let car = views[p.id],
-    chase = !$("topdown").checked,
-    // Behind-the-car camera: the car points up the screen, a bit below the middle so the road
-    // behind it stays in view. The fixed top-down camera keeps north up and looks ahead instead.
-    want = chase ? -Math.PI / 2 - car.a : 0;
-  if (!cam || cam.car !== car) cam = { x: car.x, y: car.y, car, r: want };
-  let turn = Math.atan2(sin(want - cam.r), cos(want - cam.r));
+    chase = !$("topdown").checked;
+  if (!cam || cam.car !== car) cam = { x: car.x, y: car.y, car, r: chase ? -Math.PI / 2 - car.a : 0 };
   if (chase) {
-    // respawns and resets jump straight to the new heading; otherwise turn smoothly with the car
-    let jump = p.dead || p.reset || Math.hypot(car.x - cam.x, car.y - cam.y) > 145;
-    cam.r += jump ? turn : turn * (1 - Math.exp(-dt * 6));
+    // Default camera, above and behind the car: the car stays at the same spot on screen, pointing
+    // straight up, a bit below the middle so the road behind it stays in view.
+    // (The car's drawn heading is already smoothed above, so locking to it doesn't shake.)
+    cam.r = -Math.PI / 2 - car.a;
     cam.x = car.x;
     cam.y = car.y;
   } else {
-    cam.r += turn * (1 - Math.exp(-dt * 6));
+    // V: fixed top-down camera, north up, looking ahead of the car
+    cam.r += Math.atan2(sin(-cam.r), cos(-cam.r)) * (1 - Math.exp(-dt * 6));
     cam.x += (car.x + cos(car.a) * p.v * 0.28 - cam.x) * (1 - Math.exp(-dt * 7));
     cam.y += (car.y + sin(car.a) * p.v * 0.28 - cam.y) * (1 - Math.exp(-dt * 7));
   }

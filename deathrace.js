@@ -50,10 +50,11 @@ let cfg,
   lastSound = 0;
 selected = Number.isInteger(selected) && cars[selected] ? selected : 0;
 $("name").value = localStorage.driver || "";
-for (const id of ["mute", "low", "topdown"]) {
+for (const id of ["mute", "low"]) {
   $(id).checked = localStorage[id] == "1";
   $(id).onchange = () => (localStorage[id] = +$(id).checked);
 }
+$("topdown").checked = false; // every visit starts with the camera behind the car; V switches for this visit
 $("volume").value = localStorage.volume || 35;
 $("volume").oninput = () => (localStorage.volume = $("volume").value);
 function tone(freq, len = 0.13, end = freq * 1.5, type = "triangle") {
@@ -127,9 +128,8 @@ onkeydown = (e) => {
   k = controls[k] || k;
   if (["q", "r", "e"].includes(k)) send({ action: k });
   if (k === "v") {
-    // V swaps between the behind-the-car camera and the fixed top-down one
+    // V swaps between the camera behind the car (default) and the fixed top-down one
     $("topdown").checked = !$("topdown").checked;
-    localStorage.topdown = +$("topdown").checked;
     notice = $("topdown").checked ? "Top-down camera" : "Camera behind car";
     until = state.t + 1.3;
   }
