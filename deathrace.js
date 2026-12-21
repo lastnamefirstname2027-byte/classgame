@@ -50,7 +50,7 @@ let cfg,
   lastSound = 0;
 selected = Number.isInteger(selected) && cars[selected] ? selected : 0;
 $("name").value = localStorage.driver || "";
-for (const id of ["mute", "low"]) {
+for (const id of ["mute", "low", "topdown"]) {
   $(id).checked = localStorage[id] == "1";
   $(id).onchange = () => (localStorage[id] = +$(id).checked);
 }
@@ -126,6 +126,13 @@ onkeydown = (e) => {
   if (state?.phase != "race") return;
   k = controls[k] || k;
   if (["q", "r", "e"].includes(k)) send({ action: k });
+  if (k === "v") {
+    // V swaps between the behind-the-car camera and the fixed top-down one
+    $("topdown").checked = !$("topdown").checked;
+    localStorage.topdown = +$("topdown").checked;
+    notice = $("topdown").checked ? "Top-down camera" : "Camera behind car";
+    until = state.t + 1.3;
+  }
   if (["w", "a", "s", "d", "n"].includes(k)) {
     e.preventDefault();
     keys.add(k);

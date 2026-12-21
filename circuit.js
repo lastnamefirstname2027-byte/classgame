@@ -43,6 +43,24 @@ function roadside(i, d) {
   let [x, y, a] = path[(i + path.length) % path.length];
   return [x - d * sin(a), y + d * cos(a)];
 }
+// Where a world point lands on screen with the current camera.
+function toScreen(x, y) {
+  let dx = x - cam.x,
+    dy = y - cam.y;
+  return [cam.ax + (dx * cam.cr - dy * cam.sr) * cam.z, cam.ay + (dx * cam.sr + dy * cam.cr) * cam.z * 0.68];
+}
+// Start drawing something that stands upright (car, sign, post, label) at a ground point. It always
+// stands straight up on screen however the camera turns. Call g.restore() when done.
+function stand(x, y) {
+  let [sx, sy] = toScreen(x, y);
+  g.save();
+  g.setTransform(1, 0, 0, 1, sx, sy);
+  g.scale(cam.z, cam.z * 0.68);
+}
+// The ground point that appears h units straight above x, y on screen (for posts, rails and arches).
+function lift(x, y, h) {
+  return [x - cam.sr * h, y - cam.cr * h];
+}
 function begin() {
   track = state.map;
   palette = pal[track];
@@ -146,9 +164,10 @@ function snapshot(old) {
 function scenery(o, t) {
   let { x, y, n } = o,
     [base, dark, road, light, hot] = palette;
-  g.save();
-  g.translate(x, y);
-  if (Math.abs(cam.car.x - x) < 85 && y > cam.car.y && y - cam.car.y < 265) g.globalAlpha = 0.23;
+  let [sx, sy] = toScreen(x, y),
+    [cx, cy] = toScreen(cam.car.x, cam.car.y);
+  stand(x, y);
+  if (Math.abs(sx - cx) < 85 * cam.z && sy > cy && sy - cy < 265 * cam.z * 0.68) g.globalAlpha = 0.23;
   oval(g, "#08081844", 16, 12, 60, 28);
   if (n % 13 === 0) {
     rect(g, dark, -48, -106, 7, 106);
@@ -208,7 +227,7 @@ function road(visible, t) {
   for (let s of visible) {
     let height = 26 + Math.sin(s.i * 0.021) ** 2 * [24, 55, 105][track];
     g.save();
-    g.translate(0, height);
+    g.translate(cam.sr * height, cam.cr * height);
     g.lineWidth = 416;
     g.strokeStyle = dark;
     g.stroke(s.strip);
@@ -220,8 +239,10 @@ function road(visible, t) {
     if (Math.hypot(cam.x - x, cam.y - y) > 1450) continue;
     for (let d of [-194, 194]) {
       let [u, v] = roadside(i, d);
-      rect(g, dark, u - 15, v, 30, 150);
-      rect(g, surface, u - 10, v, 9, 145);
+      stand(u, v);
+      rect(g, dark, -15, 0, 30, 150);
+      rect(g, surface, -10, 0, 9, 145);
+      g.restore();
     }
   }
   for (let [w, c] of [
@@ -281,11 +302,11 @@ function road(visible, t) {
         for (let j = s.i; j < s.i + 16; j += 4) {
           let [x, y] = roadside(j, side * 203),
             [u, v] = roadside(j + 4, side * 203);
-          line(g, dark, 9, x, y, x, y - 29);
-          line(g, light, 6, x, y - 29, u, v - 29);
+          line(g, dark, 9, x, y, ...lift(x, y, 29));
+          line(g, light, 6, ...lift(x, y, 29), ...lift(u, v, 29));
           if (track === 1) {
-            oval(g, hot, x, y - 35, 11);
-            line(g, "#52fafa33", 10, x, y, x, y + 55);
+            oval(g, hot, ...lift(x, y, 35), 11);
+            line(g, "#52fafa33", 10, x, y, ...lift(x, y, -55));
           }
         }
       }
@@ -358,8 +379,7 @@ function drawCar(p, t) {
   let v = views[p.id];
   const age = state.t - v.impact;
   if (age < .85) {
-    g.save();
-    g.translate(v.ix, v.iy);
+    stand(v.ix, v.iy);
     if (age < .45) {
       g.globalAlpha = 1 - age / .45;
       const r = (p.dead ? 300 : 165) * age;
@@ -378,8 +398,7 @@ function drawCar(p, t) {
     let [x, y, a] = path[((Math.round(p.s) % path.length) + path.length) % path.length];
     if (Math.abs((p.y - y) * cos(a) - (p.x - x) * sin(a)) > 150) scatter(v, "#e9b372", 2, 10);
   }
-  g.save();
-  g.translate(v.x, v.y);
+  stand(v.x, v.y);
   if (p.guard || p.shield || p.active) {
     let c = p.guard ? "#fff" : p.shield ? "#4afaff" : colors[p.id];
     oval(g, c + (c.length === 4 ? "3" : "33"), 0, 0, 52);
@@ -394,7 +413,7 @@ function drawCar(p, t) {
     g,
     p.car,
     colors[p.id],
-    v.a,
+    v.a + cam.r,
     p.boost || (!p.car && p.active),
     p.v < 0 || (p === me && keys.has("s")),
     t * p.v,
@@ -421,16 +440,42 @@ function raceFrame(t, dt) {
     v.y += (q.y + lead * q.v * sin(q.a) - v.y) * f;
     v.a += Math.atan2(sin(q.a - v.a), cos(q.a - v.a)) * f;
   }
-  let car = views[p.id];
-  if (!cam || cam.car !== car) cam = { x: car.x, y: car.y, car };
-  cam.x += (car.x + cos(car.a) * p.v * 0.28 - cam.x) * (1 - Math.exp(-dt * 7));
-  cam.y += (car.y + sin(car.a) * p.v * 0.28 - cam.y) * (1 - Math.exp(-dt * 7));
-  let near = (o) =>
-    Math.abs(o.x - cam.x) < (W / z) * 0.5 + 390 && Math.abs(o.y - cam.y) < (H / z) * 0.74 + 420;
+  let car = views[p.id],
+    chase = !$("topdown").checked,
+    // Behind-the-car camera: the car points up the screen, a bit below the middle so the road
+    // behind it stays in view. The fixed top-down camera keeps north up and looks ahead instead.
+    want = chase ? -Math.PI / 2 - car.a : 0;
+  if (!cam || cam.car !== car) cam = { x: car.x, y: car.y, car, r: want };
+  let turn = Math.atan2(sin(want - cam.r), cos(want - cam.r));
+  if (chase) {
+    // respawns and resets jump straight to the new heading; otherwise turn smoothly with the car
+    let jump = p.dead || p.reset || Math.hypot(car.x - cam.x, car.y - cam.y) > 145;
+    cam.r += jump ? turn : turn * (1 - Math.exp(-dt * 6));
+    cam.x = car.x;
+    cam.y = car.y;
+  } else {
+    cam.r += turn * (1 - Math.exp(-dt * 6));
+    cam.x += (car.x + cos(car.a) * p.v * 0.28 - cam.x) * (1 - Math.exp(-dt * 7));
+    cam.y += (car.y + sin(car.a) * p.v * 0.28 - cam.y) * (1 - Math.exp(-dt * 7));
+  }
+  let ay = chase ? H * 0.64 : H / 2,
+    zy = z * 0.68,
+    cr = cos(cam.r),
+    sr = sin(cam.r);
+  Object.assign(cam, { ax: W / 2, ay, z, cr, sr });
+  let depth = (o) => (o.x - cam.x) * sr + (o.y - cam.y) * cr,
+    near = (o) => {
+      let dx = o.x - cam.x,
+        dy = o.y - cam.y,
+        rx = dx * cr - dy * sr,
+        ry = dx * sr + dy * cr;
+      return Math.abs(rx) < (W / z) * 0.5 + 390 && ry > -ay / zy - 420 && ry < (H - ay) / zy + 420;
+    };
   rect(g, palette[0], 0, 0, W, H);
   g.save();
-  g.translate(W / 2, H / 2);
-  g.scale(z, z * 0.68);
+  g.translate(W / 2, ay);
+  g.scale(z, zy);
+  g.rotate(cam.r);
   g.translate(-cam.x, -cam.y);
   for (let x = Math.floor(cam.x / 300) * 300 - 1500; x < cam.x + 1700; x += 300) {
     if (track === 2) {
@@ -463,17 +508,17 @@ function raceFrame(t, dt) {
       [u, v],
       [r, s],
     ])
-      line(g, palette[1], 32, xx, yy, xx, yy - 105);
+      line(g, palette[1], 32, xx, yy, ...lift(xx, yy, 105));
     g.globalAlpha = Math.hypot(x - car.x, y - car.y) < 340 ? 0.18 : 0.8;
-    line(g, palette[1], track === 1 ? 80 : 34, u, v - 100, r, s - 100);
-    line(g, palette[3], 6, u, v - 103, r, s - 103);
+    line(g, palette[1], track === 1 ? 80 : 34, ...lift(u, v, 100), ...lift(r, s, 100));
+    line(g, palette[3], 6, ...lift(u, v, 103), ...lift(r, s, 103));
     g.globalAlpha = 1;
   }
   cfg.boxes[track].forEach(([x, y], i) => {
     if (!near({ x, y }) || state.used.includes(i)) return;
-    oval(g, "#0005", x, y, 24, 10);
-    g.save();
-    g.translate(x, y - 21 + 6 * sin(t * 4 + i));
+    stand(x, y);
+    oval(g, "#0005", 0, 0, 24, 10);
+    g.translate(0, -21 + 6 * sin(t * 4 + i));
     g.scale(1, 1.4);
     g.rotate(0.14 * sin(t * 3 + i));
     rect(g, "#fff6a8", -18, -18, 36, 36);
@@ -496,7 +541,7 @@ function raceFrame(t, dt) {
   for (let o of props
     .filter(near)
     .concat(ps.filter(near))
-    .sort((a, b) => a.y - b.y))
+    .sort((a, b) => depth(a) - depth(b)))
     o.id == null ? scenery(o, t) : drawCar(o, t);
   g.restore();
   if (!$("low").checked)
