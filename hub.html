@@ -38,6 +38,37 @@
 .rec li.none::before{content:none}
 @media(max-width:980px){.hall h2{font-size:36px}.rec{padding:16px}}
 </style>
+<style id="christmas">
+/* ---------- Christmas theme (delete this block, the #snow canvas, .lights, .xmas lines and the snow script to undo) ---------- */
+[data-lab=hub]{--accent:#ff4d5e;--highlight:#ff4d5e;--pine:#2fbf71;--gold:#ffcf4a;
+  background:radial-gradient(1200px 600px at 80% -10%,#1d3557 0%,transparent 60%),linear-gradient(#0b1422,#0d1d1a 70%,#0b1422);background-attachment:fixed}
+[data-theme=dusk] [data-lab=hub]{--accent:#c8102e;--highlight:#c8102e;--pine:#1b7a45;--gold:#b7791f;
+  background:linear-gradient(#e8f1fb,#f4f8f2 70%,#e8f1fb);background-attachment:fixed}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.hub-top,main.wrap{position:relative;z-index:1}
+.intro em{color:var(--pine)}
+.xmas{flex-basis:100%;margin:12px 0 0;font-size:18px;color:var(--mute)}
+.xmas b{color:var(--gold)}
+/* a string of fairy lights under the top bar */
+.lights{position:relative;z-index:1;display:flex;justify-content:space-between;width:min(90%,1200px);margin:-2px auto 0;height:26px;
+  background:radial-gradient(60% 18px at 50% 0,transparent 96%,#3a4a3e 97%,#3a4a3e 100%,transparent 101%) 0 0/88px 26px repeat-x}
+.lights i{width:10px;height:15px;margin-top:9px;border-radius:50% 50% 50% 50%/40% 40% 60% 60%;background:var(--c);box-shadow:0 0 12px 2px var(--c);animation:twinkle 1.6s infinite alternate}
+.lights i::before{content:"";display:block;width:6px;height:5px;margin:-4px auto 0;background:#4c5a50;border-radius:2px}
+.lights i:nth-child(4n+1){--c:#ff4d5e}.lights i:nth-child(4n+2){--c:#ffcf4a;animation-delay:.4s}
+.lights i:nth-child(4n+3){--c:#2fbf71;animation-delay:.8s}.lights i:nth-child(4n){--c:#5ec8ff;animation-delay:1.2s}
+@keyframes twinkle{from{opacity:1}to{opacity:.35;box-shadow:none}}
+/* snow piled on top of each game card */
+.mod::before{content:"";position:absolute;z-index:3;left:-4px;right:-4px;top:-2px;height:18px;pointer-events:none;
+  background:radial-gradient(14px 11px at 14px 3px,#fff 98%,transparent) 0 0/34px 18px repeat-x,linear-gradient(#fff,#fff) 0 0/100% 5px no-repeat;
+  filter:drop-shadow(0 2px 1px rgba(0,0,0,.18))}
+/* a santa hat on the logo */
+.lab-brand{position:relative}
+.lab-brand::after{content:"";position:absolute;left:-6px;top:-13px;width:30px;height:20px;transform:rotate(-18deg);
+  background:radial-gradient(5px 5px at 27px 4px,#fff 95%,transparent),linear-gradient(#fff,#fff) 0 15px/100% 6px no-repeat,
+  conic-gradient(from 200deg at 60% 100%,transparent 0 20deg,#e63946 20deg 140deg,transparent 140deg);border-radius:4px}
+.rec{border-top-color:var(--accent)}
+@media(prefers-reduced-motion:reduce){.lights i{animation:none}}
+</style>
 </head>
 <body data-lab="hub">
 <header class="hub-top"><div class="wrap">
@@ -45,10 +76,13 @@
   <button class="lab-trigger"><i data-icon="Keyboard"></i>Controls</button>
   <button id="theme"></button>
 </div></header>
+<div class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<canvas id="snow" aria-hidden="true"></canvas>
 <main class="wrap">
   <section class="intro">
     <h1>Choose your <em>game</em></h1>
     <div class="net"><span class="led" id="netled"></span><span id="net">Connecting</span></div>
+    <p class="xmas"><b>Merry Christmas!</b> Grab a friend and play a round before the holidays.</p>
   </section>
 
   <section class="rack" aria-label="Games">
@@ -102,7 +136,7 @@
       </article>
     </div>
   </section>
-  <footer>Playing together? <button id="share">Share the hub link</button> with friends on the same network.</footer>
+  <footer>Happy holidays from the lab. Playing together? <button id="share">Share the hub link</button> with friends on the same network.</footer>
 </main>
 <script>
 const $=id=>document.getElementById(id),root=document.documentElement;
@@ -129,6 +163,19 @@ async function poll(){
 
 }
 poll();setInterval(poll,3000);
+
+// ---------- Christmas snowfall (stays still when the system asks for reduced motion) ----------
+{
+  const c=$('snow'),g=c.getContext('2d'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;let flakes=[],W=0,H=0,dpr=1;
+  function size(){dpr=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;
+    flakes=Array.from({length:Math.round(W*H/14000)},()=>({x:Math.random()*W,y:Math.random()*H,r:1+Math.random()*2.6,v:18+Math.random()*40,w:Math.random()*6}))}
+  function draw(t){g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+    g.fillStyle=document.documentElement.dataset.theme==='dusk'?'rgba(120,150,190,.55)':'rgba(255,255,255,.8)';
+    for(const f of flakes){g.beginPath();g.arc(f.x+Math.sin(t/1400+f.w)*8,f.y,f.r,0,7);g.fill()}}
+  let last=0;function tick(t){const dt=Math.min(.05,(t-last)/1000);last=t;
+    for(const f of flakes){f.y+=f.v*dt;if(f.y>H+4){f.y=-4;f.x=Math.random()*W}}draw(t);requestAnimationFrame(tick)}
+  size();addEventListener('resize',size);if(still)draw(0);else requestAnimationFrame(tick);
+}
 
 // ---------- Hall of fame ----------
 const TRACKS=['Desert Fury','Midnight Drift','Inferno'];
