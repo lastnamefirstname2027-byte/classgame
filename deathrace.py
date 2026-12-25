@@ -277,6 +277,8 @@ class Racer:
         return False
 
 
+CAR_R = 25                                # cars are solid circles this big for bumping
+
 TIMERS = "dead guard cd active shield emp oil reset lock hit wave miss".split()
 FIELDS = "x y a s v slip hp fuel dead guard cd active shield emp oil reset lock hit wave boost wrong lap best finish kills deaths damage worst item".split()
 
@@ -523,25 +525,53 @@ class Race:
             i -= 4
 
     def collide(self, p, q):
+        """Cars are solid: they can't drive through each other. They shove each other apart, trade
+        speed like real bumper cars (the faster or heavier car wins), and a hard hit does damage."""
         dx, dy = q.x - p.x, q.y - p.y
-        r = max(0.01, hypot(dx, dy))
-        if r >= 48 or p.guard or q.guard or max(p.idle, q.idle) > 2:
+        r = hypot(dx, dy)
+        # just-respawned cars, and cars left parked (someone away from the keyboard), stay ghosts
+        if r >= CAR_R * 2 or p.guard or q.guard or max(p.idle, q.idle) > 3:
             return
-        nx, ny = (dx / r, dy / r) if r > 0.01 else (1, 0)
-        impact = (p.v * cos(p.a) - q.v * cos(q.a)) * nx + (
-            p.v * sin(p.a) - q.v * sin(q.a)
-        ) * ny
-        for a, b, sign in [(p, q, -1), (q, p, 1)]:
-            force = sign * (22 * (48 - r) + max(0, impact) * 0.65)
-            if b.car == 2 and b.active:
-                force *= 1.65
-            if a.car == 2 and a.active:
-                force *= 0.45
-            a.px, a.py = nx * force, ny * force
-        if impact > 285 and not (p.hit or q.hit):
-            attacker, victim = sorted([p, q], key=lambda a: abs(a.v), reverse=True)
-            self.damage(attacker, victim, 9)
-            attacker.hit = victim.hit = 0.65
+        n = len(self.c.path)
+        if abs((p.s - q.s + n / 2) % n - n / 2) > 14:   # one is on a bridge above the other: no bump
+            return
+        nx, ny = (dx / r, dy / r) if r > 0.01 else (cos(p.a), sin(p.a))
+        mp, mq = self.mass(p), self.mass(q)
+        # never overlap: push them apart, the lighter car moves more
+        o = CAR_R * 2 - r
+        p.x -= nx * o * mq / (mp + mq)
+        p.y -= ny * o * mq / (mp + mq)
+        q.x += nx * o * mp / (mp + mq)
+        q.y += ny * o * mp / (mp + mq)
+        # how fast they're closing along the line between them
+        pvx, pvy, qvx, qvy = p.v * cos(p.a), p.v * sin(p.a), q.v * cos(q.a), q.v * sin(q.a)
+        impact = (pvx - qvx) * nx + (pvy - qvy) * ny
+        if impact <= 0:
+            return
+        jp, jq = impact * mq / (mp + mq), impact * mp / (mp + mq)
+        attacker, victim = (p, q) if abs(p.v) * mp >= abs(q.v) * mq else (q, p)   # who hit whom
+        # each car loses (or gains) speed along its own heading, and gets a bounce
+        p.v -= jp * 1.3 * (cos(p.a) * nx + sin(p.a) * ny)
+        q.v += jq * 1.3 * (cos(q.a) * nx + sin(q.a) * ny)
+        p.px, p.py = p.px - nx * jp * 0.55, p.py - ny * jp * 0.55
+        q.px, q.py = q.px + nx * jq * 0.55, q.py + ny * jq * 0.55
+        # a hit from the side twists the car
+        for a, j, s in ((p, jp, -1), (q, jq, 1)):
+            side = s * (-sin(a.a) * nx + cos(a.a) * ny)
+            a.slip = max(-0.6, min(0.6, a.slip + side * j * 0.0011))
+        if impact > 170 and not (p.hit or q.hit):
+            hurt = min(26, 4 + (impact - 170) * 0.07)
+            self.damage(attacker, victim, hurt)
+            self.damage(victim, attacker, hurt * 0.35)   # ramming hurts you a little too
+            if attacker.hp:
+                attacker.hit = 0.35
+            if victim.hp:
+                victim.hit = 0.55
+
+    @staticmethod
+    def mass(p):
+        """The ram car is heavy, and much heavier while its ability is on."""
+        return (3.0 if p.active else 1.6) if p.car == 2 else 1.0
 
     def step(self):
         if self.phase == "lobby":
@@ -589,6 +619,9 @@ class Race:
                 if not isinstance(p, Bot):
                     halloffame.lap(self.map, p.name, lap)
                 if p.lap == LAPS:
+                    if not any(q.finish for q in self.players):
+                        self.feed = f"{p.name} wins the Russian Granny!"
+                        self.expire = self.t + 5
                     p.finish = self.t
                     self.end = min(self.end, self.t + 30)
                     continue

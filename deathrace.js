@@ -387,6 +387,88 @@ function lobby() {
 function clock(t) {
   return Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
 }
+// The winner's prize: a Russian Granny, a babushka doll in a headscarf on a gold stand.
+function granny(c) {
+  const g = c.getContext("2d"),
+    ink = "#1d1530",
+    E = (x, y, rx, ry, f, w = 4) => {
+      g.beginPath();
+      g.ellipse(x, y, rx, ry, 0, 0, 7);
+      if (f) (g.fillStyle = f), g.fill();
+      if (w) (g.lineWidth = w), (g.strokeStyle = ink), g.stroke();
+    };
+  g.lineJoin = "round";
+  // gold stand
+  g.beginPath();
+  g.roundRect(46, 200, 128, 30, 8);
+  g.fillStyle = "#ffcf3f";
+  g.fill();
+  g.lineWidth = 4;
+  g.strokeStyle = ink;
+  g.stroke();
+  g.fillStyle = ink;
+  g.font = "bold 17px " + getComputedStyle(document.documentElement).getPropertyValue("--legend");
+  g.textAlign = "center";
+  g.fillText("No. 1", 110, 221);
+  // body: a round doll shape in red with a flowery apron
+  g.beginPath();
+  g.moveTo(110, 70);
+  g.bezierCurveTo(176, 70, 186, 200, 150, 202);
+  g.lineTo(70, 202);
+  g.bezierCurveTo(34, 200, 44, 70, 110, 70);
+  g.fillStyle = "#e5383b";
+  g.fill();
+  g.lineWidth = 4;
+  g.stroke();
+  E(110, 158, 38, 40, "#fff3d6", 3);
+  for (const [x, y, col] of [[96, 146, "#e5383b"], [124, 152, "#2f9e44"], [106, 176, "#f59f00"], [128, 182, "#e5383b"], [90, 172, "#2f9e44"]]) {
+    for (let k = 0; k < 5; k++) E(x + Math.cos(k * 1.256) * 5, y + Math.sin(k * 1.256) * 5, 3.5, 3.5, col, 0);
+    E(x, y, 2.5, 2.5, "#ffd43b", 0);
+  }
+  // headscarf with polka dots, knotted under the chin
+  E(110, 64, 52, 50, "#ffd43b");
+  for (const [x, y] of [[78, 44], [100, 26], [128, 28], [146, 50], [70, 76], [150, 80]]) E(x, y, 4, 4, "#e5383b", 0);
+  g.beginPath();
+  g.moveTo(98, 106);
+  g.lineTo(86, 128);
+  g.lineTo(108, 116);
+  g.lineTo(130, 130);
+  g.lineTo(122, 106);
+  g.fillStyle = "#ffd43b";
+  g.fill();
+  g.stroke();
+  // face: round cheeks, little glasses, kind smile, grey hair peeking out
+  E(110, 72, 32, 31, "#ffd9b8");
+  E(94, 50, 14, 7, "#d9dde4", 3);
+  E(126, 50, 14, 7, "#d9dde4", 3);
+  E(92, 82, 8, 5, "#ff8fa3", 0);
+  E(128, 82, 8, 5, "#ff8fa3", 0);
+  for (const x of [98, 122]) {
+    g.beginPath();
+    g.arc(x, 68, 9, 0, 7);
+    g.lineWidth = 3;
+    g.strokeStyle = ink;
+    g.stroke();
+    E(x, 68, 2.5, 2.5, ink, 0);
+  }
+  g.beginPath();
+  g.moveTo(107, 68);
+  g.lineTo(113, 68);
+  g.stroke();
+  g.beginPath();
+  g.arc(110, 84, 9, 0.25, Math.PI - 0.25);
+  g.stroke();
+  // sparkles
+  g.fillStyle = "#ffe066";
+  for (const [x, y, r] of [[30, 60, 9], [190, 40, 11], [196, 150, 7], [24, 160, 8]]) {
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4, q = i % 2 ? r * 0.35 : r;
+      g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+    }
+    g.fill();
+  }
+}
 function results() {
   let ps = state.players,
     w = ps[0],
@@ -403,7 +485,13 @@ function results() {
   $("results").innerHTML =
     "<h2>" +
     (w.finish ? w.name + " wins" : "Time expired") +
-    '</h2><div id="podium">' +
+    "</h2>" +
+    (w.finish
+      ? '<div id="prize"><canvas width="220" height="240"></canvas><div><small>The prize</small><b>Russian Granny</b><span>awarded to ' +
+        w.name +
+        "</span></div></div>"
+      : "") +
+    '<div id="podium">' +
     ps
       .slice(0, 3)
       .map(
@@ -443,6 +531,7 @@ function results() {
     "</table><p>" +
     awards.join("  |  ") +
     '</p><button id="play">Play again</button> <button id="back">Return to lobby</button> <a href="/">Hub</a>';
+  if (w.finish) granny($("prize").querySelector("canvas"));
   document.querySelectorAll("#podium canvas").forEach((c, i) => {
     let g = c.getContext("2d");
     g.translate(175, 72);

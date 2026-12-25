@@ -183,6 +183,37 @@ footer {
 #podium canvas {
   width: 100%;
 }
+#prize {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin: 4px 12px 0;
+  padding: 10px;
+  border: 2px solid #ffcf3f;
+  border-radius: 12px;
+  background: #ffcf3f14;
+}
+#prize canvas {
+  width: 132px;
+  height: auto;
+}
+#prize small {
+  display: block;
+  color: #ffcf3f;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 12px;
+}
+#prize b {
+  display: block;
+  font: italic 400 34px/1.05 Impact, "Arial Narrow", var(--legend);
+  text-transform: uppercase;
+}
+#prize span {
+  display: block;
+  margin-top: 4px;
+}
 #world {
   position: fixed;
   inset: 0;
